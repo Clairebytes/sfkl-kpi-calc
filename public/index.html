@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SFKL KPI System</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="booting"><!-- "booting": nothing shows until the server says who is signed in (then the sign-in page or the app) -->
+<aside class="side">
+  <a class="brand" href="#"><img src="logo.png" alt="Savanna Fibre"><span><b>Savanna Fibre</b><small>KPI &amp; Performance</small></span></a>
+  <nav class="nav" aria-label="Main">
+    <div class="nav-label">Performance</div>
+    <a href="#" data-nav="home"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview</a>
+    <a href="#depts" data-nav="depts"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 10h4a1 1 0 0 1 1 1v10"/><path d="M8 8h3M8 12h3M8 16h3M2 21h20"/></svg>Departments &amp; KPIs</a>
+    <a href="#people" data-nav="people" class="hr-only"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/></svg>People</a>
+    <a href="#data" data-nav="data"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>Data &amp; Sources</a>
+    <a href="#month" data-nav="month"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="11" width="3" height="7"/><rect x="10.5" y="6" width="3" height="12"/><rect x="16" y="13" width="3" height="5"/></svg>Monthly Scores</a>
+    <a href="#help" data-nav="help"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.4 2.4 0 1 1 3.4 2.2c-.9.4-1.2.9-1.2 1.8M12 17h.01"/></svg>Help &amp; guide</a>
+    <div class="nav-label hr-only">Administration</div>
+    <a href="#users" data-nav="users" class="hr-only"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.3"/></svg>Users &amp; access</a>
+  </nav>
+  <div class="side-tools">
+    <button class="ghost small hr-only" id="scan" title="Read the JD folder again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3.9M4 4v4h4M4 13a8 8 0 0 0 14.9 3.9M20 20v-4h-4"/></svg>Refresh JDs</button>
+    <a class="btn ghost small" href="/api/export" title="Every role, KPI and calculation in one Excel file"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Export to Excel</a>
+  </div>
+</aside>
+<header class="mgr-top"><a class="brand" href="#"><img src="logo.png" alt="Savanna Fibre"><span><b>Savanna Fibre</b><small>KPI &amp; Performance</small></span></a>
+  <span class="conf" title="Performance data is confidential">Confidential · internal</span>
+  <div class="me top" id="meTop"></div></header>
+<main>
+  <header class="topbar"><span class="conf" title="Performance data is confidential">Confidential · internal HR performance data</span>
+    <span class="tb-right"><span id="tbMonth"></span><span class="me" id="me"></span></span></header>
+  <div class="pvbar" id="pvBar" hidden></div><div id="view"></div></main>
+<dialog id="dlg" aria-labelledby="dlgT"><form method="dialog"><h2 id="dlgT"></h2><div id="dlgB"></div>
+  <div class="dlg-act"><button value="no" class="ghost" id="dlgNo">Cancel</button><button value="yes" id="dlgYes">OK</button></div></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

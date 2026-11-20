@@ -1,0 +1,510 @@
+// SFKL KPI Weights & Calculation: checks that each JD's KPI weights add up to 100% and suggests how to calculate each KPI.
+// Runs on this laptop at http://localhost:3090 (start.bat). Data: data/kpi-calc.db
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const ExcelJS = require('exceljs');
+const { db, getSetting, setSetting, FILE } = require('./lib/db');
+const { scan, resuggest, addSuggestions } = require('./lib/sync');
+const { checkAll } = require('./lib/check');
+const { scoreRule } = require('./lib/suggest');
+const { buildWorkbook } = require('./lib/export');
+const { SOURCES, importTickets, importXlsx, CSV_COLUMNS } = require('./lib/helpdesk');
+const month = require('./lib/month');
+const sources = require('./lib/sources');
+const figures = require('./lib/figures');
+const admin = require('./lib/admin');
+const people = require('./lib/people');
+const auth = require('./lib/auth');
+const evidence = require('./lib/evidence');
+const ownForms = require('./lib/own');
+
+// On this laptop: http://localhost:3090, JDs in Documents\NEW JDS. Online (cPanel "Setup Node.js App"), the host gives the
+// port in PORT and the JDs live in data/jds next to the database (or wherever JD_FOLDER says).
+const PORT = process.env.PORT || 3090;
+const DEFAULT_FOLDER = process.env.JD_FOLDER || (process.platform === 'win32' ? path.join(require('os').homedir(), 'Documents', 'NEW JDS') : path.join(__dirname, 'data', 'jds'));
+// a database brought from another computer still points at that computer's folder: use this one's instead
+if (!getSetting('folder') || !fs.existsSync(getSetting('folder'))) { fs.mkdirSync(DEFAULT_FOLDER, { recursive: true }); setSetting('folder', DEFAULT_FOLDER); }
+
+const app = express();
+app.set('trust proxy', 'loopback'); // when it runs behind the web server online, it sees the real https address
+app.disable('x-powered-by');
+app.use((req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'same-origin'); next(); });
+app.use(express.json({ limit: '5mb' })); // a staff list of a few thousand people comes back as JSON to be saved
+// no-cache: browsers check for a newer page / script each time, so changes show without a hard refresh
+app.use(express.static(path.join(__dirname, 'public'), { setHeaders: res => res.setHeader('Cache-Control', 'no-cache') }));
+// short links for the manager view: /manager and /manager/<Department> open the page at #manager…
+app.get(/^\/manager(\/.*)?$/, (req, res) => res.redirect('/#' + req.path.slice(1)));
+// errors we raise ourselves are already plain words; anything from the database is logged here and replaced with a plain message
+const plain = e => /central directory|zip file|end of data|corrupt|unexpected end/i.test(e.message) ? (console.error(e), 'That file could not be read. Check it is an Excel (.xlsx) or CSV file that opens normally, then upload it again.')
+  : /SQLITE|constraint|no such|syntax error|database/i.test(e.message) ? (console.error(e), 'That could not be saved — nothing was changed. Try again, or tell the system administrator.') : e.message;
+const wrap = fn => (req, res) => { try { fn(req, res); } catch (e) { res.status(400).json({ error: plain(e) }); } };
+
+// ---------- signing in: everything else under /api needs a signed-in user, and is checked against the rules in lib/auth.js ----------
+app.use('/api', auth.sameOrigin, auth.attach);
+app.get('/api/auth/me', (req, res) => req.user ? res.json({ user: req.user }) : res.status(401).json({ signedOut: true, setup: auth.noUsers(), codes: auth.staffCodes(), firstOpen: auth.firstOpenOn() }));
+// a password, then (when email is set up) a code emailed to them; or, for staff, only a code to their work email
+const wrapAsync = fn => async (req, res) => { try { await fn(req, res); } catch (e) { res.status(400).json({ error: plain(e) }); } };
+app.post('/api/auth/login', wrapAsync(async (req, res) => res.json(await auth.login(req, res))));
+app.post('/api/auth/code', wrap((req, res) => res.json(auth.requestCode(req))));
+app.post('/api/auth/code/check', wrap((req, res) => res.json({ user: auth.checkCode(req, res) })));
+app.post('/api/auth/code/again', wrapAsync(async (req, res) => res.json(await auth.resendCode(req))));
+app.post('/api/auth/setup', wrap((req, res) => res.json({ user: auth.setup(req, res) })));
+app.post('/api/auth/logout', wrap((req, res) => { auth.logout(req, res); res.json({ ok: true }); }));
+app.post('/api/auth/password', wrap((req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Please sign in.', signedOut: true });
+  res.json({ user: auth.changePassword(req) });
+}));
+app.post('/api/auth/preview', wrap((req, res) => res.json({ user: auth.startPreview(req) })));
+app.delete('/api/auth/preview', wrap((req, res) => res.json({ user: auth.stopPreview(req) })));
+// ---------- "own figures" forms: a private link HR gives one person for one month — no sign-in (lib/own.js) ----------
+// The page itself, then its few API calls. The long random part of the address is the only key, so it is never cached.
+app.get(/^\/own\/[A-Za-z0-9_-]{20,}$/, (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.sendFile(path.join(__dirname, 'public', 'own.html')); });
+// the form opens only for the person, signed in with their own account (lib/own.js linkOf): req.user goes with every call
+const ownSend = fn => (req, res) => { res.setHeader('Cache-Control', 'no-store'); try { res.json(fn(req) || { ok: true }); } catch (e) { res.status(e.status || 400).json({ error: plain(e), signIn: e.signIn, other: e.other }); } };
+app.get('/api/own/:token', ownSend(req => ownForms.form(req.params.token, req.user)));
+app.put('/api/own/:token/figures', ownSend(req => ownForms.saveFigures(req.params.token, req.body || {}, req.user)));
+app.post('/api/own/:token/evidence', express.raw({ type: '*/*', limit: `${evidence.MAX_MB + 1}mb` }), ownSend(req => ownForms.addFile(req.params.token, req.query, req.body, req.user)));
+app.delete('/api/own/:token/evidence/:id', ownSend(req => { ownForms.removeFile(req.params.token, req.params.id, req.user); }));
+app.get('/api/own/:token/evidence/:id/file', (req, res) => {
+  try {
+    const f = ownForms.fileOf(req.params.token, req.params.id, req.user);
+    res.setHeader('Content-Type', f.type);
+    res.setHeader('Content-Disposition', `${f.inline ? 'inline' : 'attachment'}; filename="${f.name.replace(/[^\w .()-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.name)}`);
+    res.sendFile(f.path);
+  } catch (e) { res.status(404).send(plain(e)); }
+});
+app.put('/api/own/:token/wording', ownSend(req => ownForms.editWording(req.params.token, req.body || {}, req.user)));
+app.use('/api', auth.guard);
+// HR: the form links (People → Own figures forms), what a form holds, and KPI suggestions dealt with (Follow up)
+app.get('/api/own-links', wrap((req, res) => res.json(ownForms.list())));
+app.post('/api/own-links', wrap((req, res) => res.json(ownForms.make(req.body.employee, req.body.period, req.user.name))));
+app.delete('/api/own-links/:id', wrap((req, res) => res.json(ownForms.stop(+req.params.id, req.user.name))));
+app.get('/api/own-links/:id', wrap((req, res) => res.json(ownForms.answers(+req.params.id))));
+app.put('/api/own-suggestions/:id/done', wrap((req, res) => res.json(ownForms.suggestionDone(+req.params.id, req.user.name))));
+// a department manager sees only their own department(s)
+const ownDepts = (req, list, deptOf) => auth.sees(req.user) ? list : list.filter(x => req.user.depts.includes(deptOf(x)));
+
+// user accounts (administrator only): add, change, turn access off or on, reset a forgotten password; and the activity log
+app.get('/api/users', wrap((req, res) => res.json(auth.listUsers())));
+app.post('/api/users', wrap((req, res) => res.json(auth.saveUser(req.user, req.body))));
+app.put('/api/users/:id', wrap((req, res) => res.json(auth.saveUser(req.user, req.body, +req.params.id))));
+app.delete('/api/users/:id', wrap((req, res) => res.json(auth.deleteUser(req.user, +req.params.id))));
+app.post('/api/users/:id/reset', wrap((req, res) => res.json(auth.resetPassword(req.user, +req.params.id))));
+// accounts for everyone on the staff list without one; the answer is the sign-in list (the only place the temporary passwords ever appear)
+app.post('/api/users/staff-accounts', async (req, res) => {
+  try {
+    const { made, clash } = auth.staffAccounts(req.user, true);
+    const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Sign-in list');
+    const site = `https://${req.get('host')}`;
+    ws.addRow(['SFKL KPI System: sign-in list. CONFIDENTIAL: give each person only their own line, in person or by phone, never by email.']).font = { bold: true, color: { argb: 'FF993021' } };
+    ws.addRow([`How to sign in: go to ${site}, type your SFKL no. as the username and the temporary password below. You then choose your own password (at least 8 characters). The temporary password works only until then.`]);
+    ws.addRow([`Made ${new Date().toLocaleString('en-GB', { timeZone: 'Africa/Nairobi', dateStyle: 'medium', timeStyle: 'short' })} by ${req.user.name}. Delete this file once everyone has signed in.`]).font = { italic: true, color: { argb: 'FF786B5E' } };
+    ws.addRow([]);
+    const head = ws.addRow(['SFKL no.', 'Name', 'Department', 'Account', 'Username', 'Temporary password']);
+    head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    head.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF96450D' } }; });
+    for (const p of made) ws.addRow([p.staff_no, p.name, p.department || '', p.role === 'manager' ? `Manager (${p.direct} ${p.direct === 1 ? 'reports' : 'report'} to them)` : 'Employee', p.username, p.temp]);
+    if (clash.length) { ws.addRow([]); ws.addRow([`Not made (the username is already used by another account; add them by hand on Users): ${clash.join(', ')}`]).font = { color: { argb: 'FF993021' } }; }
+    ws.columns = [{ width: 12 }, { width: 32 }, { width: 18 }, { width: 28 }, { width: 14 }, { width: 22 }];
+    ws.getColumn(6).font = { name: 'Consolas', size: 12 };
+    ws.views = [{ state: 'frozen', ySplit: 5 }];
+    res.setHeader('X-Created', String(made.length));
+    await sendXlsx(res, wb, `SFKL KPI sign-in list ${new Date().toISOString().slice(0, 10)}.xlsx`);
+  } catch (e) { res.status(400).json({ error: plain(e) }); }
+});
+app.get('/api/activity', wrap((req, res) => res.json(auth.activity(req.realUser || req.user))));
+app.put('/api/settings/first-login', wrap((req, res) => res.json(auth.setFirstOpen(req.body || {}))));
+app.put('/api/settings/email-signin', wrap((req, res) => res.json(auth.setStaffCodes(!!req.body.on))));
+
+let lastScan = null;
+function rescan() { try { lastScan = { ...scan(), at: new Date().toISOString() }; } catch (e) { lastScan = { error: e.message, at: new Date().toISOString() }; } return lastScan; }
+
+app.get('/api/summary', wrap((req, res) => {
+  const roles = checkAll();
+  const src = db.prepare('SELECT COUNT(*) AS kpis, COALESCE(SUM(k.data_from IS NOT NULL), 0) AS sourced FROM kpis k JOIN roles r ON r.id = k.role_id WHERE k.active = 1 AND r.active = 1').get();
+  const sourcedBy = new Map(db.prepare('SELECT role_id, SUM(data_from IS NOT NULL) AS n FROM kpis WHERE active = 1 GROUP BY role_id').all().map(x => [x.role_id, x.n]));
+  for (const r of roles) r.sourced = sourcedBy.get(r.id) || 0;
+  const depts = [];
+  for (const r of roles) { let d = depts.find(x => x.name === r.dept); if (!d) depts.push(d = { name: r.dept, roles: [] }); d.roles.push(r); }
+  // the latest month, for every role that has people: figures in vs expected, and scorecards final vs not final (read only)
+  const latest = db.prepare('SELECT * FROM periods ORDER BY start_date DESC LIMIT 1').get();
+  const monthNow = latest ? { id: latest.id, label: latest.label, closed: latest.closed, ...month.progress(latest.id) } : null;
+  res.json({
+    folder: getSetting('folder'), scan: lastScan, depts, month: monthNow, removed: admin.removedList(), suggestions: ownForms.openSuggestions(),
+    counts: { roles: roles.length, ok: roles.filter(r => r.ok).length, errors: roles.filter(r => !r.ok).length, warns: roles.filter(r => r.issues.some(i => i.level === 'warn')).length,
+      measures: roles.reduce((a, r) => a + r.measures, 0), agreed: roles.reduce((a, r) => a + r.agreed, 0), unclear: roles.reduce((a, r) => a + r.unclear, 0),
+      kpis: src.kpis, sourced: src.sourced }
+  });
+}));
+
+app.post('/api/scan', wrap((req, res) => res.json(rescan())));
+
+app.post('/api/folder', wrap((req, res) => {
+  const f = String(req.body.folder || '').trim();
+  if (!f || !fs.existsSync(f) || !fs.statSync(f).isDirectory()) throw new Error('That folder does not exist.');
+  setSetting('folder', f);
+  res.json(rescan());
+}));
+
+app.get('/api/role/:id', wrap((req, res) => {
+  const role = checkAll().find(r => r.id === +req.params.id);
+  if (!role) return res.status(404).json({ error: 'Role not found' });
+  const kpis = db.prepare('SELECT * FROM kpis WHERE role_id = ? AND active = 1 ORDER BY no').all(role.id);
+  const ms = db.prepare('SELECT * FROM measures WHERE kpi_id = ? ORDER BY no');
+  for (const k of kpis) {
+    k.measures = ms.all(k.id).map(m => ({ ...m, rule: scoreRule(m), changed: m.status !== 'Suggested' && m.suggested_for !== k.target }));
+    k.status = sources.status(k, k.measures, k.source_id ? sources.byId(k.source_id) : null);
+  }
+  res.json({ ...role, manual: role.file.startsWith('manual:'), kpiList: kpis, sources: Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [k, v.label])),
+    dataSources: sources.list(), how: sources.HOW,
+    people: db.prepare('SELECT id, name, staff_no, email FROM employees WHERE role_id = ? AND active = 1 ORDER BY name').all(role.id) });
+}));
+
+// where a KPI's figures come from (any role — this is not in the JD, so a re-scan keeps it)
+app.put('/api/kpi/:id/source', wrap((req, res) => { sources.choose(+req.params.id, req.body); res.json({ ok: true }); }));
+
+// ---------- roles and KPIs typed into the app (for departments with no JD file yet) ----------
+const manualRole = id => {
+  const r = db.prepare('SELECT * FROM roles WHERE id = ?').get(id);
+  if (!r) throw new Error('Role not found');
+  if (!r.file.startsWith('manual:')) throw new Error('This role comes from a JD file — change its KPIs in the JD, then re-scan.');
+  return r;
+};
+const kpiBody = b => {
+  const k = { name: String(b.name || '').trim(), target: String(b.target || '').trim(), measurement: String(b.measurement || '').trim(),
+    evidence: String(b.evidence || '').trim(), frequency: String(b.frequency || '').trim(), weight: Number(String(b.weight ?? '').replace('%', '')) };
+  if (!k.name) throw new Error('Give the KPI a name.');
+  if (!Number.isFinite(k.weight) || k.weight < 0 || k.weight > 100) throw new Error('Weight must be a number from 0 to 100.');
+  return { ...k, weight_text: `${k.weight}%` };
+};
+
+app.post('/api/roles', wrap((req, res) => {
+  const dept = String(req.body.dept || '').trim(), name = String(req.body.name || '').trim();
+  if (!dept || !name) throw new Error('Give both the department and the role name.');
+  db.prepare('INSERT OR IGNORE INTO departments (name) VALUES (?)').run(dept);
+  const deptId = db.prepare('SELECT id FROM departments WHERE name = ?').get(dept).id;
+  const file = `manual:${dept}/${name}`;
+  db.prepare(`INSERT INTO roles (dept_id, name, job_title, file, active, scanned_at) VALUES (?, ?, ?, ?, 1, ?)
+    ON CONFLICT(file) DO UPDATE SET active = 1`).run(deptId, name, name, file, new Date().toISOString());
+  res.json({ id: db.prepare('SELECT id FROM roles WHERE file = ?').get(file).id });
+}));
+
+app.post('/api/role/:id/kpi', wrap((req, res) => {
+  const r = manualRole(+req.params.id), k = kpiBody(req.body);
+  if (db.prepare('SELECT 1 FROM kpis WHERE role_id = ? AND name = ? AND active = 1').get(r.id, k.name)) throw new Error('This role already has a KPI with that name.');
+  db.prepare('DELETE FROM kpis WHERE role_id = ? AND name = ? AND active = 0').run(r.id, k.name);
+  const no = (db.prepare('SELECT MAX(no) AS n FROM kpis WHERE role_id = ? AND active = 1').get(r.id).n || 0) + 1;
+  const id = Number(db.prepare('INSERT INTO kpis (role_id, no, name, target, measurement, evidence, frequency, weight_text, weight) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(r.id, no, k.name, k.target, k.measurement, k.evidence, k.frequency, k.weight_text, k.weight).lastInsertRowid);
+  addSuggestions(id, k);
+  res.json({ id });
+}));
+
+app.put('/api/kpi/:id', wrap((req, res) => {
+  const old = db.prepare('SELECT * FROM kpis WHERE id = ?').get(+req.params.id);
+  if (!old) throw new Error('KPI not found');
+  manualRole(old.role_id);
+  const k = kpiBody(req.body);
+  db.prepare('UPDATE kpis SET name = ?, target = ?, measurement = ?, evidence = ?, frequency = ?, weight_text = ?, weight = ? WHERE id = ?')
+    .run(k.name, k.target, k.measurement, k.evidence, k.frequency, k.weight_text, k.weight, old.id);
+  // untouched suggestions follow a changed target
+  const ms = db.prepare('SELECT status FROM measures WHERE kpi_id = ?').all(old.id);
+  if (k.target !== old.target && ms.every(m => m.status === 'Suggested') && !db.prepare('SELECT 1 FROM results r JOIN measures m ON m.id = r.measure_id WHERE m.kpi_id = ?').get(old.id)) resuggest(old.id);
+  res.json({ ok: true });
+}));
+
+app.delete('/api/kpi/:id', wrap((req, res) => {
+  const k = db.prepare('SELECT * FROM kpis WHERE id = ?').get(+req.params.id);
+  if (!k) throw new Error('KPI not found');
+  manualRole(k.role_id);
+  if (db.prepare('SELECT 1 FROM results r JOIN measures m ON m.id = r.measure_id WHERE m.kpi_id = ?').get(k.id)) throw new Error('Results exist for this KPI, so it cannot be deleted.');
+  db.prepare('DELETE FROM kpis WHERE id = ?').run(k.id);
+  db.prepare('UPDATE kpis SET no = no - 1 WHERE role_id = ? AND no > ? AND active = 1').run(k.role_id, k.no);
+  res.json({ ok: true });
+}));
+
+const FIELDS = ['name', 'kind', 'numerator', 'denominator', 'formula', 'direction', 'target', 'unit', 'scoring', 'source', 'evidence', 'frequency', 'note', 'source_key'];
+const KINDS = ['percent', 'time', 'count', 'average', 'availability', 'check', 'trend'];
+function cleanMeasure(b) {
+  const m = {};
+  for (const f of FIELDS) if (b[f] !== undefined) m[f] = f === 'target' ? (b[f] === '' || b[f] == null ? null : Number(b[f])) : String(b[f]).trim();
+  if (m.kind && !KINDS.includes(m.kind)) throw new Error('Unknown measure type');
+  if (m.direction && !['>=', '<='].includes(m.direction)) throw new Error('Direction must be >= or <=');
+  if (m.scoring && !['linear', 'met'].includes(m.scoring)) throw new Error('Scoring must be linear or met');
+  if (m.target !== undefined && m.target !== null && !Number.isFinite(m.target)) throw new Error('Target must be a number');
+  if (m.source_key !== undefined) { if (!m.source_key) m.source_key = null; else if (!SOURCES[m.source_key]) throw new Error('Unknown data source'); }
+  return m;
+}
+
+app.put('/api/measure/:id', wrap((req, res) => {
+  const old = db.prepare('SELECT m.*, k.target AS kpi_target FROM measures m JOIN kpis k ON k.id = m.kpi_id WHERE m.id = ?').get(+req.params.id);
+  if (!old) return res.status(404).json({ error: 'Measure not found' });
+  // HR does not agree: their reason goes to the department manager, who changes the calculation and sends it back.
+  // A change keeps the reason (so HR sees what was asked); agreeing clears it.
+  if (req.body.status === 'Not agreed') {
+    const why = String(req.body.hr_comment || '').trim();
+    if (!why) throw new Error('Say what should change, so the manager knows what to fix.');
+    db.prepare("UPDATE measures SET status = 'Not agreed', hr_comment = ?, updated_at = ? WHERE id = ?").run(why, new Date().toISOString(), old.id);
+    return res.json({ ok: true });
+  }
+  const m = cleanMeasure(req.body);
+  const status = req.body.status === 'Agreed' ? 'Agreed' : req.body.status === 'Edited' || Object.keys(m).length ? 'Edited' : old.status;
+  if (status === 'Agreed') m.hr_comment = null;
+  const sets = Object.keys(m).map(f => `${f} = ?`);
+  db.prepare(`UPDATE measures SET ${[...sets, 'status = ?', 'suggested_for = ?', 'updated_at = ?'].join(', ')} WHERE id = ?`)
+    .run(...Object.values(m), status, old.kpi_target, new Date().toISOString(), old.id);
+  if (m.source_key) sources.followRule(old.kpi_id, m.source_key);
+  res.json({ ok: true });
+}));
+
+app.post('/api/kpi/:id/measure', wrap((req, res) => {
+  const k = db.prepare('SELECT * FROM kpis WHERE id = ?').get(+req.params.id);
+  if (!k) return res.status(404).json({ error: 'KPI not found' });
+  const no = (db.prepare('SELECT MAX(no) AS n FROM measures WHERE kpi_id = ?').get(k.id).n || 0) + 1;
+  db.prepare(`INSERT INTO measures (kpi_id, no, name, kind, direction, target, unit, scoring, source, evidence, frequency, status, suggested_for, updated_at)
+    VALUES (?, ?, 'New measure', 'percent', '>=', 100, '%', 'linear', ?, ?, ?, 'Edited', ?, ?)`).run(k.id, no, k.measurement, k.evidence, k.frequency, k.target, new Date().toISOString());
+  res.json({ ok: true });
+}));
+
+app.delete('/api/measure/:id', wrap((req, res) => {
+  if (db.prepare('SELECT 1 FROM results WHERE measure_id = ?').get(+req.params.id)) throw new Error('Results exist for this measure, so it cannot be deleted.');
+  db.prepare('DELETE FROM measures WHERE id = ?').run(+req.params.id);
+  res.json({ ok: true });
+}));
+
+app.post('/api/kpi/:id/resuggest', wrap((req, res) => { resuggest(+req.params.id); res.json({ ok: true }); }));
+
+app.post('/api/role/:id/agree', wrap((req, res) => {
+  // calculations HR marked "Not agreed" stay with the manager until they are changed
+  const r = db.prepare(`UPDATE measures SET status = 'Agreed', hr_comment = NULL, updated_at = ? WHERE status <> 'Not agreed' AND kpi_id IN (SELECT id FROM kpis WHERE role_id = ? AND active = 1)`).run(new Date().toISOString(), +req.params.id);
+  const left = db.prepare(`SELECT COUNT(*) n FROM measures WHERE status = 'Not agreed' AND kpi_id IN (SELECT id FROM kpis WHERE role_id = ? AND active = 1)`).get(+req.params.id).n;
+  res.json({ ok: true, agreed: r.changes, notAgreed: left });
+}));
+
+// a role's JD file, downloaded (works online as well as on this laptop)
+app.get('/api/role/:id/jd', (req, res) => {
+  const role = db.prepare('SELECT file FROM roles WHERE id = ?').get(+req.params.id);
+  if (!role || role.file.startsWith('manual:')) return res.status(404).send('This role has no JD file.');
+  const p = path.join(getSetting('folder'), role.file);
+  if (!fs.existsSync(p)) return res.status(404).send('The JD file was not found in the JD folder. Read the JDs again (Refresh JDs).');
+  res.download(p, path.basename(p));
+});
+
+app.get('/api/export', async (req, res) => {
+  try {
+    const wb = await buildWorkbook(checkAll());
+    const name = `SFKL KPI Weights and Calculations ${new Date().toISOString().slice(0, 10)}.xlsx`;
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    await wb.xlsx.write(res);
+    res.end();
+  } catch (e) { res.status(500).send(plain(e)); }
+});
+
+// ---------- month-end: people, months, figures and scores ----------
+app.get('/api/periods', wrap((req, res) => {
+  const ps = db.prepare('SELECT p.*, (SELECT COUNT(*) FROM results r WHERE r.period_id = p.id) AS figures FROM periods p ORDER BY start_date DESC').all();
+  // the role the signed-in person was scored in, for each closed month (they may have moved role since)
+  const me = req.user.person && req.user.person.id;
+  res.json(ps.map(p => ({ ...p, my_role: me && p.closed ? month.roleOf(p.id, me) : undefined })));
+}));
+// closing a month (HR) saves everyone's scorecards as they are; reopening it (administrator) throws the saved copy away
+app.get('/api/periods/:id/progress', wrap((req, res) => res.json(month.progress(+req.params.id))));
+app.get('/api/periods/:id/cards', wrap((req, res) => res.json(month.cards(+req.params.id))));
+app.post('/api/periods/:id/close', wrap((req, res) => res.json(month.close(+req.params.id, req.user.name))));
+app.post('/api/periods/:id/reopen', wrap((req, res) => res.json(month.reopen(+req.params.id))));
+app.post('/api/periods', wrap((req, res) => {
+  const m = String(req.body.month || '').match(/^(\d{4})-(\d{2})$/);
+  if (!m) throw new Error('Pick a month.');
+  const last = new Date(+m[1], +m[2], 0).getDate();
+  const label = new Date(+m[1], +m[2] - 1, 1).toLocaleString('en-GB', { month: 'long', year: 'numeric' });
+  db.prepare('INSERT OR IGNORE INTO periods (label, start_date, end_date) VALUES (?, ?, ?)').run(label, `${m[1]}-${m[2]}-01`, `${m[1]}-${m[2]}-${last}`);
+  res.json(db.prepare('SELECT * FROM periods WHERE label = ?').get(label));
+}));
+app.get('/api/roles', wrap((req, res) => {
+  // ?period= a closed month: the roles and people as they were when it was closed
+  const closed = req.query.period && db.prepare('SELECT 1 FROM periods WHERE id = ? AND closed = 1').get(+req.query.period);
+  const all = closed
+    ? db.prepare(`SELECT c.role_id AS id, json_extract(c.data, '$.role.name') AS name, json_extract(c.data, '$.role.dept') AS dept, json_array_length(c.data, '$.people') AS people
+        FROM month_cards c WHERE c.period_id = ? ORDER BY dept, name`).all(+req.query.period)
+    : db.prepare(`SELECT r.id, r.name, d.name AS dept, (SELECT COUNT(*) FROM employees e WHERE e.role_id = r.id AND e.active = 1) AS people
+    FROM roles r JOIN departments d ON d.id = r.dept_id WHERE r.active = 1 ORDER BY d.name, r.name`).all();
+  if (auth.sees(req.user)) return res.json(all);
+  // managers and employees: only the roles of the people they can see (themselves and everyone below them), counting only those people
+  const per = ids => new Map((closed
+    ? db.prepare(`SELECT c.role_id, COUNT(*) n FROM month_cards c, json_each(c.data, '$.people') j WHERE c.period_id = ? AND json_extract(j.value, '$.id') IN (SELECT value FROM json_each(?)) GROUP BY c.role_id`).all(+req.query.period, JSON.stringify(ids))
+    : db.prepare('SELECT role_id, COUNT(*) n FROM employees WHERE active = 1 AND id IN (SELECT value FROM json_each(?)) GROUP BY role_id').all(JSON.stringify(ids))).map(x => [x.role_id, x.n]));
+  const count = per(auth.visible(req.user)), direct = per(req.user.direct || []); // direct: how many report straight to them, per role
+  res.json(all.filter(r => count.has(r.id)).map(r => ({ ...r, people: count.get(r.id), direct: direct.get(r.id) || 0 })));
+}));
+app.post('/api/role/:id/employees', wrap((req, res) => {
+  const name = String(req.body.name || '').trim(), staff = String(req.body.staff_no || '').trim() || null;
+  if (!name) throw new Error('Give the person\'s name.');
+  const same = staff && db.prepare('SELECT * FROM employees WHERE staff_no = ?').get(staff);
+  if (same && same.active) throw new Error(`Staff no. ${staff} is already used by ${same.name}.`);
+  // someone removed earlier, added again with the same staff no.: bring their record back in this role
+  if (same) { db.prepare('UPDATE employees SET name = ?, role_id = ?, active = 1 WHERE id = ?').run(name, +req.params.id, same.id); return res.json({ ok: true }); }
+  db.prepare('INSERT INTO employees (staff_no, name, role_id) VALUES (?, ?, ?)').run(staff, name, +req.params.id);
+  res.json({ ok: true });
+}));
+app.put('/api/employee/:id', wrap((req, res) => { admin.editPerson(+req.params.id, req.body); res.json({ ok: true }); }));
+app.post('/api/people/add', wrap((req, res) => res.json(admin.addPerson(req.body))));
+app.delete('/api/periods/:id', wrap((req, res) => res.json(admin.removePeriod(+req.params.id))));
+
+// ---------- renaming and removing departments and roles (JD ones are skipped on the next "Refresh JDs", not deleted from the folder) ----------
+app.get('/api/dept/:name/counts', wrap((req, res) => res.json(admin.deptCounts(req.params.name))));
+app.put('/api/dept/:name', wrap((req, res) => { admin.renameDept(req.params.name, req.body.name); res.json({ ok: true }); }));
+app.delete('/api/dept/:name', wrap((req, res) => { admin.removeDept(req.params.name); res.json({ ok: true }); }));
+app.get('/api/role/:id/counts', wrap((req, res) => res.json(admin.roleCounts([+req.params.id]))));
+app.put('/api/role/:id', wrap((req, res) => { admin.renameRole(+req.params.id, req.body.name); res.json({ ok: true }); }));
+app.delete('/api/role/:id', wrap((req, res) => res.json(admin.removeRole(+req.params.id))));
+app.post('/api/removed/back', wrap((req, res) => { admin.bringBack(req.body); res.json(rescan()); }));
+app.delete('/api/employee/:id', wrap((req, res) => { db.prepare('UPDATE employees SET active = 0 WHERE id = ?').run(+req.params.id); res.json({ ok: true }); }));
+
+app.get('/api/month', wrap((req, res) => {
+  const s = { ...month.scores(+req.query.period, +req.query.role), evidence: evidence.list(+req.query.period, +req.query.role) }, u = req.user;
+  if (!auth.sees(u)) {
+    // the reporting line: a manager sees themselves and the people below them (only those below for entering figures: entry=1);
+    // an employee sees only themselves. A file for the whole role is listed for managers only (it may hold colleagues' figures).
+    const own = auth.visible(u), ids = req.query.entry === '1' ? u.team : own;
+    s.people = s.people.filter(p => ids.includes(p.id));
+    const teamHere = u.role === 'manager' && s.people.some(p => u.team.includes(p.id));
+    s.evidence = u.role === 'employee'
+      // an employee sees only WHETHER each KPI has evidence (theirs, or a document for the whole role): never the file or
+      // its name, since one document often holds the whole team's figures
+      ? s.evidence.filter(e => !e.employee_id || own.includes(e.employee_id)).map(e => ({ kpi_id: e.kpi_id, employee_id: e.employee_id, hidden: true }))
+      : s.evidence.filter(e => e.employee_id ? own.includes(e.employee_id) : teamHere);
+  }
+  // what each person put on their own figures form, shown beside the boxes (never to employees)
+  if (u.role !== 'employee') { const o = ownForms.figuresFor(+req.query.period, s.people.map(p => p.id)); for (const p of s.people) p.own = o[p.id] || null; }
+  res.json(s);
+}));
+// evidence: the document a KPI's figures were taken from, attached on the monthly figures page
+app.post('/api/evidence', express.raw({ type: '*/*', limit: `${evidence.MAX_MB + 1}mb` }), (req, res) => {
+  try { res.json(evidence.add(req.query, req.body, req.user.name)); } catch (e) { res.status(400).json({ error: plain(e) }); }
+});
+app.get('/api/evidence/:id/file', (req, res) => {
+  try {
+    const f = evidence.file(+req.params.id);
+    res.setHeader('Content-Type', f.type);
+    res.setHeader('Content-Disposition', `${f.inline ? 'inline' : 'attachment'}; filename="${f.name.replace(/[^\w .()-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(f.name)}`);
+    res.sendFile(f.path); // the type comes from the allowed list (never a web page), and nosniff stops the browser guessing
+  } catch (e) { res.status(404).send(plain(e)); }
+});
+app.delete('/api/evidence/:id', wrap((req, res) => { evidence.remove(+req.params.id, req.user.name); res.json({ ok: true }); }));
+app.post('/api/month/calculate', wrap((req, res) => res.json(month.calculate(+req.body.period, +req.body.role))));
+app.put('/api/month/result', wrap((req, res) => { month.enter(+req.body.period, +req.body.employee, +req.body.measure, req.body); res.json({ ok: true }); }));
+app.post('/api/month/use-system', wrap((req, res) => res.json(month.useSystem(+req.body.period, +req.body.employee, +req.body.measure))));
+app.get('/api/team/summary', wrap((req, res) => res.json(require('./lib/team').summary(req.user, req.query.period))));
+app.get('/api/month/tickets', wrap((req, res) => res.json(month.ticketsBehind(+req.query.period, +req.query.employee, +req.query.measure))));
+
+// IT Helpdesk ticket list — the helpdesk's Export, as .xlsx or .csv
+app.post('/api/helpdesk/import', express.raw({ type: '*/*', limit: '20mb' }), async (req, res) => {
+  try {
+    const buf = req.body;
+    const isXlsx = buf.length > 1 && buf[0] === 0x50 && buf[1] === 0x4b; // .xlsx files are zip files: they start "PK"
+    res.json(isXlsx ? await importXlsx(buf) : importTickets(buf.toString('utf8')));
+  } catch (e) { res.status(400).json({ error: plain(e) }); }
+});
+app.get('/api/helpdesk/template', (req, res) => {
+  res.setHeader('Content-Type', 'text/csv');
+  res.setHeader('Content-Disposition', 'attachment; filename="helpdesk-tickets-template.csv"');
+  res.send(CSV_COLUMNS.join(',') + '\r\n100700,Printer not working,Jane Doe,Agent Name,Urgent,Completed / Closed,Printer Issues,Finance,2026-10-05 09:12,2026-10-05 09:30,2026-10-05 11:02,2,No\r\n');
+});
+
+// ---------- importing: HR's staff list, and JDs into a department's folder ----------
+app.get('/api/people', wrap((req, res) => res.json(people.list())));
+app.post('/api/people/read', express.raw({ type: '*/*', limit: '20mb' }), async (req, res) => {
+  try { res.json(await people.read(req.body)); } catch (e) { res.status(400).json({ error: plain(e) }); }
+});
+app.post('/api/people/import', wrap((req, res) => res.json(people.save(req.body))));
+// an employee account made a manager account on the way (they now have people under them, or share a team): logged on its own line
+const promoted = (req, x) => { if (x.promoted && x.promoted.length) auth.log(req.user, 'Made a manager account (they now look after people)', x.promoted.join(', ')); return x; };
+app.post('/api/people/reports-to', wrap((req, res) => res.json(promoted(req, people.moveUnder(req.body.ids, req.body.boss)))));
+app.post('/api/people/share', wrap((req, res) => res.json(promoted(req, people.shareTeam(req.body.id, req.body.with)))));
+app.delete('/api/people/share/:id', wrap((req, res) => res.json(people.leaveTeam(+req.params.id))));app.get('/api/people/template', async (req, res) => { try { await sendXlsx(res, await people.template(), 'Staff list template.xlsx'); } catch (e) { res.status(400).send(plain(e)); } });
+// one .docx per request; "exists" comes back (nothing saved) when a JD with that name is already there, unless replace=1
+app.post('/api/jd', express.raw({ type: '*/*', limit: '20mb' }), (req, res) => {
+  try { res.json(admin.saveJd(String(req.query.dept || ''), String(req.query.name || ''), req.body, req.query.replace === '1')); } catch (e) { res.status(400).json({ error: plain(e) }); }
+});
+// replacing JDs: first what the new file would change (nothing saved), then the replacement itself; the screen reads the JDs again after
+app.post('/api/jd/preview', express.raw({ type: '*/*', limit: '20mb' }), (req, res) => {
+  try { res.json(admin.jdPreview(req.query, req.body)); } catch (e) { res.status(400).json({ error: plain(e) }); }
+});
+app.post('/api/role/:id/jd', express.raw({ type: '*/*', limit: '20mb' }), (req, res) => {
+  try { res.json(admin.replaceJd(+req.params.id, String(req.query.name || ''), req.body)); } catch (e) { res.status(400).json({ error: plain(e) }); }
+});
+
+async function sendXlsx(res, wb, name) {
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${name.replace(/[^\w .()-]/g, '')}"`);
+  await wb.xlsx.write(res);
+  res.end();
+}
+
+// month-end figures from Excel sheets: a sheet with fixed columns for one role and month, filled in and uploaded back
+app.get('/api/month/sheet', async (req, res) => {
+  try {
+    const { wb, name } = await figures.template(+req.query.period, +req.query.role);
+    await sendXlsx(res, wb, name);
+  } catch (e) { res.status(400).send(plain(e)); }
+});
+app.post('/api/month/sheet', express.raw({ type: '*/*', limit: '20mb' }), async (req, res) => {
+  try { res.json(await figures.importFigures(req.body, +req.query.period, +req.query.role, String(req.query.name || 'the sheet'))); } catch (e) { res.status(400).json({ error: plain(e) }); }
+});
+
+// ---------- manager view: one department's KPIs, to say where each one's figures come from ----------
+app.get('/api/manager', wrap((req, res) => res.json(ownDepts(req, sources.report().depts, d => d.name))));
+app.get('/api/manager/:dept', wrap((req, res) => {
+  const kpis = sources.kpiRows(req.params.dept);
+  if (!kpis.length) throw new Error(`There is no department called "${req.params.dept}", or it has no KPIs yet.`);
+  // each KPI's calculations, so the manager sees which ones HR did not agree and can change them
+  const ms = db.prepare('SELECT id, no, name, kind, numerator, denominator, formula, direction, target, unit, scoring, source, frequency, note, source_key, status, hr_comment FROM measures WHERE kpi_id = ? ORDER BY no');
+  for (const k of kpis) k.measures = ms.all(k.id).map(m => ({ ...m, rule: scoreRule(m) }));
+  res.json({ dept: kpis[0].dept, kpis, how: sources.HOW,
+    dataSources: sources.list().map(s => ({ id: s.id, name: s.name, kind: s.kind, file_name: s.file_name, uploaded_at: s.uploaded_at, dept: s.dept })) });
+}));
+// the Excel sheet a manager keeps a KPI's figures in, uploaded from their computer; and downloading it again
+app.post('/api/kpi/:id/sheet', express.raw({ type: '*/*', limit: '20mb' }), async (req, res) => {
+  try { res.json(await sources.uploadSheet(+req.params.id, req.body, String(req.query.name || ''))); } catch (e) { res.status(400).json({ error: plain(e) }); }
+});
+app.get('/api/sources/:id/file', (req, res) => {
+  const s = sources.byId(+req.params.id);
+  if (!s || !s.file_path || !fs.existsSync(s.file_path)) return res.status(404).send('No file has been uploaded for this sheet.');
+  res.download(s.file_path, s.file_name || `${s.name}.xlsx`);
+});
+
+// ---------- systems & Excel sheets the KPI figures come from ----------
+app.get('/api/sources', wrap((req, res) => res.json(sources.report())));
+app.post('/api/sources', wrap((req, res) => res.json({ id: sources.save(req.body) })));
+app.put('/api/sources/:id', wrap((req, res) => res.json({ id: sources.save(req.body, +req.params.id) })));
+app.delete('/api/sources/:id', wrap((req, res) => { sources.remove(+req.params.id); res.json({ ok: true }); }));
+// the sheet a department manager fills in (dropdowns), and reading it back
+app.get('/api/sources/sheet', async (req, res) => {
+  try {
+    const dept = String(req.query.dept || '');
+    await sendXlsx(res, await sources.managerSheet(dept || null), `KPI data sources - ${dept || 'all departments'}.xlsx`);
+  } catch (e) { res.status(400).send(plain(e)); }
+});
+app.post('/api/sources/import', express.raw({ type: '*/*', limit: '20mb' }), async (req, res) => {
+  try { res.json(await sources.importManagerSheet(req.body)); } catch (e) { res.status(400).json({ error: plain(e) }); }
+});
+
+// a copy of the database file, e.g. to hand to IT / reporting
+app.get('/api/db', (req, res) => {
+  const tmp = path.join(require('os').tmpdir(), `kpi-calc-${Date.now()}.db`);
+  try {
+    db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+    // the copy leaves out the sign-in accounts, sessions and activity log
+    const copy = new (require('node:sqlite').DatabaseSync)(tmp);
+    copy.exec('DELETE FROM sessions; DELETE FROM user_depts; DELETE FROM users; DELETE FROM audit; VACUUM;');
+    copy.close();
+  } catch (e) { console.error(e); return res.status(500).send('The database copy could not be made. Try again.'); }
+  res.download(tmp, 'sfkl-kpi-calc.db', () => fs.unlink(tmp, () => {}));
+});
+
+rescan();
+// on the laptop only this computer can reach it (127.0.0.1); online the host's web server passes requests in on PORT
+if (process.env.PORT) app.listen(PORT, () => console.log(`SFKL KPI System running (port ${PORT}, database: ${FILE})`));
+else app.listen(PORT, '127.0.0.1', () => console.log(`SFKL KPI Weights & Calculation on http://localhost:${PORT}  (database: ${FILE})`));

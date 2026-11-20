@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Live data: database, evidence uploads, imports, backups (staff data - never commit)
+data/
+
+# Staff list used by the B2B setup script (personal data)
+scripts/b2b/*.xlsx
+
+# Local env / secrets (SMTP etc.)
+.env
+.env.*
+
+# Packaged update zips and OS junk
+*.zip
+Thumbs.db
+desktop.ini
