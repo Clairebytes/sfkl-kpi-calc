@@ -374,7 +374,10 @@ app.get('/api/month', wrap((req, res) => {
       // an employee sees only WHETHER each KPI has evidence (theirs, or a document for the whole role): never the file or
       // its name, since one document often holds the whole team's figures
       ? s.evidence.filter(e => !e.employee_id || own.includes(e.employee_id)).map(e => ({ kpi_id: e.kpi_id, employee_id: e.employee_id, hidden: true }))
-      : s.evidence.filter(e => e.employee_id ? own.includes(e.employee_id) : teamHere);
+      // a manager gets the files of their team's roles; on their OWN role (no one from their team in it) a document for the
+      // whole role still counts as their evidence, but like an employee they are only told it is there (it holds peers' figures)
+      : s.evidence.flatMap(e => e.employee_id ? (own.includes(e.employee_id) ? [e] : [])
+        : teamHere ? [e] : s.people.length ? [{ kpi_id: e.kpi_id, employee_id: null, hidden: true }] : []);
   }
   // what each person put on their own figures form, shown beside the boxes (never to employees)
   if (u.role !== 'employee') { const o = ownForms.figuresFor(+req.query.period, s.people.map(p => p.id)); for (const p of s.people) p.own = o[p.id] || null; }

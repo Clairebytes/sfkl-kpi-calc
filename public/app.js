@@ -1589,8 +1589,8 @@ async function cardPage(periodId, roleId, empId, mine = null) {
         return `<div class="sc-ev"><b>Evidence attached</b> <span class="muted">· ${without.length ? `${need.length - without.length} of ${plural(need.length, 'KPI')} have evidence` : '✓ every KPI has evidence'}</span>
           <ul class="ev-list">${s.kpis.map(k => `<li><span class="ev-k">${k.no}. ${esc(k.name)}</span>${has(k)
             // an employee is told only that there is evidence: the files are for managers, HR and management
-            ? ev.some(e => e.kpi_id === k.id && e.hidden) ? '<span class="ev-yes">✓ Evidence attached</span>'
-            : ev.filter(e => e.kpi_id === k.id).map(e => `<a href="/api/evidence/${e.id}/file" target="_blank" rel="noopener">${esc(e.file_name)}</a>`).join(', ')
+            ? !ev.some(e => e.kpi_id === k.id && !e.hidden) ? '<span class="ev-yes">✓ Evidence attached</span>'
+            : ev.filter(e => e.kpi_id === k.id && !e.hidden).map(e => `<a href="/api/evidence/${e.id}/file" target="_blank" rel="noopener">${esc(e.file_name)}</a>`).join(', ')
             : auto(k) ? '<span class="muted">Counted by the system — no document needed</span>'
             : '<span class="ev-none">✕ No evidence attached</span>'}</li>`).join('')}</ul></div>`;
       })()}
