@@ -890,6 +890,7 @@ function scoreExample(kind, direction, target, unit, scoring) {
   }
   if (t <= 0) return 'With a target of 0 everyone earns all the points — set a target above 0.';
   if (scoring === 'met') return `For example: ${at(t)} or more earns all the points; ${at(t * 0.95)} earns none.`;
+  if (unit === '%' && t <= 100) return `For example: ${at(73)} earns 73% of the points and ${at(100)} earns all of them — the score is the actual % itself (the ${r(t)}% target shows whether it was met).`;
   return `For example: ${at(t)} or more earns all the points; ${at(t * 0.9)} earns 90% of them (${r(t * 0.9)} ÷ ${r(t)}).`;
 }
 
@@ -1498,6 +1499,8 @@ function personDetail(s, p) {
     </table></div></div>`;
 }
 
+// a percentage where higher is better (target up to 100%) scores the actual % itself, as in the v_measure_scores view
+const actualPct = m => m.unit === '%' && m.direction !== '<=' && m.scoring !== 'met' && +m.target <= 100;
 // the calculation in words, matching the database views
 function workingOf(m, r) {
   const t = m.target, v = r.value, u = unitOf(m);
@@ -1505,6 +1508,7 @@ function workingOf(m, r) {
   let score;
   if (m.scoring === 'met') score = (m.direction === '<=' ? v <= t : v >= t) ? `target ${SIGN[m.direction]} ${t}${u} met → 100%` : `target ${SIGN[m.direction]} ${t}${u} missed → 0%`;
   else if (m.direction === '<=') score = v <= t ? `at or under ${t}${u} → 100%` : `over target: ${t} ÷ ${n1(v)} = ${n1(r.score)}%`;
+  else if (actualPct(m)) score = `score = the actual % → ${n1(r.score)}%${v >= t ? ` (target ${SIGN[m.direction]} ${t}% met)` : ` (target ${SIGN[m.direction]} ${t}% missed)`}`;
   else score = v >= t ? `at or above ${t}${u} → 100%` : `${n1(v)} ÷ ${t} = ${n1(r.score)}%`;
   return `${actual}; ${score}`;
 }
@@ -1523,8 +1527,8 @@ const monthHow = s => `<details class="how"><summary>How month-end works</summar
     <div><b>1. ${SYSTEMS ? 'Raw data' : 'Figures'}</b><span>${SYSTEMS ? 'e.g. the helpdesk ticket list' : LIVE.excel ? 'from an Excel sheet, or typed in' : 'typed in each month'}</span></div>
     <div><b>2. Count per person</b><span>e.g. 41 of 46 tickets answered within SLA</span></div>
     <div><b>3. Actual</b><span>41 ÷ 46 = 89.1%</span></div>
-    <div><b>4. Score</b><span>actual vs target, max 100%: 89.1 ÷ 90 = 99%</span></div>
-    <div><b>5. Points</b><span>KPI score × weight: 99% × 30 = 29.7</span></div>
+    <div><b>4. Score</b><span>a % scores itself: 89.1% → 89.1%; other figures: actual ÷ target, max 100%</span></div>
+    <div><b>5. Points</b><span>KPI score × weight: 89.1% × 30 = 26.7</span></div>
     <div><b>6. Total &amp; rating</b><span>all KPIs' points, out of 100 → level 1–5</span></div>
   </div>
   ${SYSTEMS ? `<p><b>1. Raw data comes in.</b> Helpdesk tickets are uploaded (today: the helpdesk's Export or an Excel report of the raw tickets; later: through its API).
@@ -1535,7 +1539,7 @@ const monthHow = s => `<details class="how"><summary>How month-end works</summar
   <p>`
   : `<p><b>1. Figures come in.</b> ${LIVE.excel ? 'KPIs kept in an Excel sheet come in on the figures sheet. Everything else is' : 'For now every figure is'} typed in on the department's monthly figures page, with a note of the evidence. Reading figures straight from a system or an Excel sheet comes later.</p>
   <p><b>2. Saved.</b>`} The result (count, out of, actual) is saved in the <code>results</code> table — one row per measure, person and month.</p>
-  <p><b>3. Score.</b> The database views turn each result into a score: higher-is-better = actual ÷ target (max 100%); lower-is-better = 100% at or under target, otherwise target ÷ actual; met / not met = 100% or 0%.
+  <p><b>3. Score.</b> The database views turn each result into a score: a percentage where higher is better = the actual % itself (73% → 73%); other higher-is-better figures = actual ÷ target (max 100%); lower-is-better = 100% at or under target, otherwise target ÷ actual; met / not met = 100% or 0%.
   A KPI's score is the average of its measures; its points = KPI score × weight. The total is the sum of points, out of 100.</p>
   <p><b>4. Rating</b> (SFKL 5-point scale): ${s.levels.map(l => `Level ${l.level} ${esc(l.label)} (${l.min}+)`).join(' · ')}. Shown once every KPI of the role has data;
   before that, the total shows how the person is doing so far.</p>
@@ -1595,7 +1599,7 @@ async function cardPage(periodId, roleId, empId, mine = null) {
             : '<span class="ev-none">✕ No evidence attached</span>'}</li>`).join('')}</ul></div>`;
       })()}
       ${missing.length ? `<p class="muted">No data this month for: ${missing.map(k => `${k.no}. ${esc(k.name)}`).join(', ')}.</p>` : ''}
-      <p class="muted">Score: higher-is-better = actual ÷ target (max 100%); lower-is-better = 100% at or under target, else target ÷ actual; met / not met = 100% or 0%.
+      <p class="muted">Score: a percentage where higher is better = the actual % itself (73% → 73%); other higher-is-better figures = actual ÷ target (max 100%); lower-is-better = 100% at or under target, else target ÷ actual; met / not met = 100% or 0%.
         Points = KPI score × weight. Rating (SFKL 5-point): ${s.levels.map(l => `L${l.level} ${l.min}+`).join(' · ')}.
         ${SYSTEMS && s.imported ? `Helpdesk figures as imported on ${new Date(s.imported).toLocaleString('en-GB')}.` : ''}</p>
       <div class="sc-box"><b>Comments</b><div class="lines"></div></div>
