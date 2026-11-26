@@ -2817,7 +2817,7 @@ async function stopPreview() {
 }
 
 // ---------- Users & access (administrator only) ----------
-let editingUser = null, newPass = null, addingUser = false; // newPass: { name, temp } — a temporary password, shown once
+let editingUser = null, newPass = null, addingUser = false, userQ = ''; // newPass: { name, temp } — a temporary password, shown once
 // a role as a small badge: the same words everywhere, a quiet colour per role
 const roleBadge = (role, label) => `<span class="role-badge rb-${role}">${esc(label)}</span>`;
 // the permissions matrix: ✓, — (no), or the scope in words
@@ -2879,7 +2879,8 @@ async function usersPage(tab) {
   // how they sign in, in words
   const how = u => u.codeOnly ? `Email code${u.signInEmail ? ` · ${esc(u.signInEmail)}` : ''}`
     : u.signInEmail ? `Password${r.email.on ? ' + email code' : ''} · ${esc(u.signInEmail)}` : `Password${r.email.on ? ' only <span class="warn-text">· ⚠ no email for the code</span>' : ''}`;
-  const row = u => editingUser === u.id ? `<tr class="editing"><td colspan="5">${form(u)}</td></tr>` : `<tr${u.active ? '' : ' class="off"'}>
+  const uKey = u => [u.name, u.username, u.signInEmail, u.roleLabel, u.person && bossLabel(u.person), u.person?.staff_no].filter(Boolean).join(' ').toLowerCase();
+  const row = u => editingUser === u.id ? `<tr class="editing" data-uq="*"><td colspan="5">${form(u)}</td></tr>` : `<tr data-uq="${esc(uKey(u))}"${u.active ? '' : ' class="off"'}>
       <td><b>${esc(u.name)}</b>${u.id === ME.id ? ' <span class="you">You</span>' : ''}<div class="muted">${esc(u.username)}</div><div class="muted">${how(u)}</div></td>
       <td>${roleBadge(u.role, u.roleLabel.replace(' (view only)', ''))}${u.role === 'management' ? ' <span class="muted">view only</span>' : ''}${u.person ? `<div class="muted">${esc(bossLabel(u.person))}</div>` : ['manager', 'employee'].includes(u.role) ? '<div class="muted warn-text">⚠ Not linked to a person yet</div>' : ''}
         ${u.role === 'manager' ? `<div class="muted">${plural(u.teamSize, 'person', 'people')} below them${u.depts.length ? ` · sets up KPIs for ${esc(u.depts.join(', '))}` : ''}</div>` : ''}</td>
@@ -2896,8 +2897,10 @@ async function usersPage(tab) {
       <div>Give it to them in person or by phone, not by email. It works once: at their first sign-in they choose their own password. It is not shown again.</div></div>` : ''}
     ${staffPanel(r.staffAccounts)}
     ${can.admin() ? firstPanel(r.firstOpen, r.users) + emailPanel(r.email) : ''}
-    <div class="section-head"><h2>People who can sign in <span class="count">${r.users.length}</span></h2></div>
-    <div class="wrap"><table class="users"><tr><th>Person</th><th>Role</th><th>Status</th><th>Last signed in</th><th class="num">Actions</th></tr>${r.users.map(row).join('')}</table></div>
+    <div class="section-head" id="uList"><h2>People who can sign in <span class="count">${r.users.length}</span></h2>
+      <span class="sh-right"><span class="muted" id="uqN"></span><label class="search">${ICON.search}<input type="search" id="uq" value="${esc(userQ)}" placeholder="Search by name, SFKL no. or username" aria-label="Search people who can sign in" style="min-width:280px"></label></span></div>
+    <div class="wrap"><table class="users"><tr><th>Person</th><th>Role</th><th>Status</th><th>Last signed in</th><th class="num">Actions</th></tr>${r.users.map(row).join('')}
+      <tr id="uqNone" hidden><td colspan="5" class="muted">Nobody matches that search.</td></tr></table></div>
     <p class="muted foot-note">Turning off someone's access signs them out straight away and keeps their history in the activity log. Changing someone's role signs them out, so they sign in again with what they can do now.</p>
 
     ${can.admin() ? `<section class="panel pv-panel" id="pvBox" aria-labelledby="pvH">
@@ -2916,6 +2919,15 @@ async function usersPage(tab) {
     <div class="wrap"><table class="cantable"><tr><th>Can…</th>${Object.entries(r.roles).map(([k, v]) => `<th>${roleBadge(k, v.replace(' (view only)', ''))}${k === 'management' ? '<div class="th-sub">view only</div>' : ''}</th>`).join('')}</tr>
       ${CAN_TABLE.map(([what, ...cols]) => `<tr><td>${esc(what)}</td>${cols.map(c => `<td>${canCell(c)}</td>`).join('')}</tr>`).join('')}</table></div>
     ${peopleList}`;
+  // search the list by name, username, SFKL no., email or role; kept while the page redraws (e.g. after Edit or Reset password)
+  const findUsers = () => {
+    const q = userQ.trim().toLowerCase(); let n = 0;
+    document.querySelectorAll('table.users tr[data-uq]').forEach(tr => { const hit = !q || tr.dataset.uq === '*' || tr.dataset.uq.includes(q); tr.hidden = !hit; n += hit; });
+    $('#uqNone').hidden = n > 0;
+    $('#uqN').textContent = q ? `${n} of ${r.users.length} shown` : '';
+  };
+  $('#uq').oninput = e => { userQ = e.target.value; findUsers(); };
+  findUsers();
   const f = $('#uF'), el = n => f.elements.namedItem(n);
   if (f) {
     const showDepts = () => { f.querySelector('.ud').hidden = el('role').value !== 'manager'; f.querySelector('.up').hidden = !['manager', 'employee'].includes(el('role').value); };
