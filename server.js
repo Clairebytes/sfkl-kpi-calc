@@ -12,6 +12,7 @@ const { buildWorkbook } = require('./lib/export');
 const { SOURCES, importTickets, importXlsx, CSV_COLUMNS } = require('./lib/helpdesk');
 const month = require('./lib/month');
 const reports = require('./lib/reports');
+const cards = require('./lib/cards');
 const sources = require('./lib/sources');
 const figures = require('./lib/figures');
 const admin = require('./lib/admin');
@@ -454,6 +455,12 @@ app.get('/api/reports/xlsx', async (req, res) => {
     const { wb, name } = await reports.workbook(+req.query.period, String(req.query.report || ''), String(req.query.dept || ''), req.query.final === '1', req.query.hide === '1', req.query.nototal === '1');
     await sendXlsx(res, wb, name);
   } catch (e) { res.status(400).send(plain(e)); }
+});
+
+// every scorecard in a department with its evidence, in one zip (lib/cards.js)
+app.get('/api/reports/cards', async (req, res) => {
+  try { await cards.zip(res, +req.query.period, String(req.query.dept || ''), req.query.final === '1'); }
+  catch (e) { if (res.headersSent) { console.error('scorecards zip:', e); res.destroy(); } else res.status(400).send(plain(e)); }
 });
 
 // month-end figures from Excel sheets: a sheet with fixed columns for one role and month, filled in and uploaded back

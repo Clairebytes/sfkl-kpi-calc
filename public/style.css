@@ -1381,8 +1381,8 @@ input.combo-in { padding-right: 28px; background-image: url("data:image/svg+xml,
 }
 .rep-table caption { caption-side: top; text-align: left; padding: 8px 12px; }
 /* report 1: the Overview's Departments table with an Average score column (27 Nov 2026) */
-table.depts.with-avg col.c-dept { width: 12%; } table.depts.with-avg col.c-stage { width: 10%; } table.depts.with-avg col.c-avg { width: 13.5%; }
-table.depts.with-avg col.c-out { width: 14.5%; } table.depts.with-avg col.c-act { width: 10%; }
+table.depts.with-avg col.c-dept { width: 11%; } table.depts.with-avg col.c-stage { width: 9.5%; } table.depts.with-avg col.c-avg { width: 12%; }
+table.depts.with-avg col.c-out { width: 13.5%; } table.depts.with-avg col.c-act { width: 16%; }
 table.depts.with-avg .rep-avg b { font-size: 20px; }
 table.depts.with-avg .rep-rate { margin-top: 6px; }
 table.depts.with-avg tr.rep-total td { background: var(--head); border-top: 2px solid var(--line-2); }
@@ -1396,3 +1396,9 @@ table.depts.with-avg tr.rep-total td { background: var(--head); border-top: 2px 
 .rep-opts label { display: flex; align-items: center; gap: 6px; color: var(--ink-2); cursor: pointer; }
 .rep-hidden { display: block; font-size: 12.5px; margin-top: 2px; }
 @media print { .rep-opts { display: none !important; } }
+
+/* Reports: "Scorecards + evidence" (a zip of a department's scorecards and evidence) beside "See people" and on each department heading */
+table.depts.with-avg .rep-btns { display: grid; gap: 6px; justify-items: end; }
+table.depts.with-avg .rep-btns .btn { white-space: nowrap; }
+.rep-dept .role-h .rep-zip, .rep-dh .rep-zip { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.rep-dh { display: flex; align-items: center; gap: 12px; }

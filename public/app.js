@@ -157,7 +157,7 @@ const stage = (done, of, weights) => {
 };
 // mo: the reporting month, so each department also shows stages 4 and 5 — figures in and scorecards final (Overview and Departments & KPIs)
 // rep (Reports, report 1): the same table with each department's average final score, an "All departments" row,
-// and "See people →" to report 2 — { byName: { [dept]: { average, rating } }, total: { average, rating }, people: dept => href, noTotal }
+// "See people →" to report 2 and "Scorecards + evidence" (a zip) — { byName: { [dept]: { average, rating } }, total: { average, rating }, people: dept => href, cards: dept => url, noTotal }
 function deptTable(depts, mo, rep) {
   const cols = (mo ? 8 : 6) + (rep ? 1 : 0);
   const avgCell = a => !a || a.average == null ? '<td><span class="muted">No final scorecards yet</span></td>'
@@ -172,7 +172,7 @@ function deptTable(depts, mo, rep) {
       ${mo ? `<td>${stage(m.figures, m.expected)}</td><td>${stage(m.final, m.people)}</td>` : ''}
       ${rep ? avgCell(total ? rep.total : rep.byName[d.name]) : ''}
       <td class="out"><div class="out-list">${out.join('') || `<span class="pill ok">${mo ? 'Set-up complete' : 'Nothing outstanding'}</span>`}</div></td>
-      <td class="num${rep ? ' noprint' : ''}">${total ? '' : rep ? `<a class="btn ghost small" href="${rep.people(d.name)}" aria-label="See the people in ${esc(d.name)}">See people →</a>`
+      <td class="num${rep ? ' noprint' : ''}">${total ? '' : rep ? `<div class="rep-btns"><a class="btn ghost small" href="${rep.people(d.name)}" aria-label="See the people in ${esc(d.name)}">See people →</a>${rep.cards && rep.cards(d.name) ? `<a class="btn ghost small" href="${rep.cards(d.name)}" title="Every scorecard in ${esc(d.name)} with its evidence, in one zip file">${ICON.download}Scorecards + evidence</a>` : ''}</div>`
         : `<a class="btn ghost small" href="${deptHref(d.name)}" aria-label="Open ${esc(d.name)}">Open →</a>`}</td></tr>`;
   };
   const rows = depts.map(d => line(d)).join('') + (rep && !rep.noTotal && depts.length > 1 ? line({ name: 'All departments', roles: depts.flatMap(d => d.roles) }, true) : '');
@@ -2541,6 +2541,9 @@ async function reportsPage(tab, periodId, dept) {
   const hidden = depts.reduce((a, d) => a + d.notFinal, 0);
   // all three reports in one Excel file, with the options as they are set (each report remembers its own)
   const xlsxAll = `/api/reports/xlsx?period=${period.id}&report=all${repFinal ? '&final=1' : ''}${hideD ? '&hide=1' : ''}${repHideTotal ? '&nototal=1' : ''}`;
+  // every scorecard in a department with its evidence files, in one zip (final scorecards only when that option is ticked)
+  const zipUrl = d => `/api/reports/cards?period=${period.id}&dept=${encodeURIComponent(d)}${fin ? '&final=1' : ''}`;
+  const zipBtn = d => `<a class="btn ghost small noprint rep-zip" href="${zipUrl(d.name)}" title="Every scorecard in ${esc(d.name)} with its evidence, in one zip file">${ICON.download}Scorecards + evidence</a>`;
   const xlsx = `/api/reports/xlsx?period=${period.id}&report=${tab}${dept && tab !== 'averages' ? `&dept=${encodeURIComponent(dept)}` : ''}${fin ? '&final=1' : ''}${hideD ? '&hide=1' : ''}${repHideTotal && tab === 'averages' ? '&nototal=1' : ''}`;
   // with "Final scorecards only", the line counts just the people shown
   const deptLine = d => fin ? `${plural(d.final, 'person', 'people')}${d.average != null ? ` · average final score <b>${n1(d.average)}</b> / 100 ${ratingPill(d.rating)}` : ''}` : `${plural(d.people, 'person', 'people')} · <b>${d.final}</b> final${d.notFinal ? ` · ${d.notFinal} not final yet` : ''}${d.average != null ? ` · average final score <b>${n1(d.average)}</b> / 100 ${ratingPill(d.rating)}` : ''}`;
@@ -2559,9 +2562,10 @@ async function reportsPage(tab, periodId, dept) {
     const avg = fins ? sd.reduce((a, d) => a + (d.average || 0) * d.final, 0) / fins : null;
     const level = v => { const l = r.levels.find(x => v >= x.min); return { level: l.level, label: l.label }; };
     const mo = { label: period.label, byDept: Object.fromEntries(r.depts.map(d => [d.name, asFinal(d)])), people: add('people'), expected: add('expected'), figures: add('figures'), final: fins };
-    body = deptTable(setup, mo, { byName: mo.byDept, total: { average: avg, rating: avg == null ? null : level(avg) }, people: n => href('people', period.id, n), noTotal: repHideTotal });
+    body = deptTable(setup, mo, { byName: mo.byDept, total: { average: avg, rating: avg == null ? null : level(avg) }, people: n => href('people', period.id, n), noTotal: repHideTotal,
+      cards: n => { const d = r.depts.find(x => x.name === n); return d && (fin ? d.final : d.people) ? zipUrl(n) : null; } }); // no button when there is no scorecard to put in it
   }
-  else if (tab === 'people') body = depts.map(d => `<section class="rep-dept"><h2 class="role-h"><span>${esc(d.name)}</span><span class="dept-tag">${plural(fin ? d.final : d.people, 'person', 'people')}</span></h2>
+  else if (tab === 'people') body = depts.map(d => `<section class="rep-dept"><h2 class="role-h"><span>${esc(d.name)}</span><span class="dept-tag">${plural(fin ? d.final : d.people, 'person', 'people')}</span>${fin && !d.final ? '' : zipBtn(d)}</h2>
       <div class="wrap"><table class="rep-table"><caption><div class="dept-sum">${deptLine(d)}</div></caption>
       <tr><th>Person</th><th>Status</th><th class="num">Score</th><th>Rating</th><th class="noprint"></th></tr>
       ${d.roles.flatMap(role => shown(role.people).map(p => `<tr><td>${who(p)}<div class="muted">${esc(role.name)}</div></td>
@@ -2570,7 +2574,7 @@ async function reportsPage(tab, periodId, dept) {
         <td>${ratingPill(p.rating)}</td><td class="num noprint">${card(role, p)}</td></tr>`)).join('')}
       ${fin && !d.final ? '<tr><td colspan="5" class="muted">No final scorecards in this department yet.</td></tr>' : ''}
       </table></div></section>`).join('');
-  else body = depts.map(d => `<section class="rep-dept"><h2 class="dept-h">${esc(d.name)}</h2><div class="dept-sum rep-sum">${deptLine(d)}</div>
+  else body = depts.map(d => `<section class="rep-dept"><h2 class="dept-h rep-dh"><span>${esc(d.name)}</span>${fin && !d.final ? '' : zipBtn(d)}</h2><div class="dept-sum rep-sum">${deptLine(d)}</div>
       ${(fin && !d.final ? '<div class="card muted">No final scorecards in this department yet.</div>' : '') + d.roles.filter(role => shown(role.people).length).map(role => `<section class="mgr-role rep-role"><h3 class="role-h"><span>${esc(role.name)}</span><span class="dept-tag">${plural(shown(role.people).length, 'person', 'people')}</span></h3>
         <div class="wrap"><table class="sum rep-table"><tr><th>Person</th>${role.kpis.map(k => `<th class="num">${k.no}. ${esc(k.name)}<div class="muted-h">weight ${n1(k.weight)}</div></th>`).join('')}
           <th class="num">Total</th><th>Status</th><th>Rating</th><th class="noprint"></th></tr>
@@ -3272,7 +3276,7 @@ function helpPage() {
     if (role !== 'management') mods.push(item(ICON.people, 'People', "The staff list, each person's KPI role and who they report to."));
     mods.push(item(ICON.db, 'Data &amp; Sources', 'Where the figures come from each month, gathered in one place.'));
     mods.push(item(ICON.scale, 'Monthly Scores', "Open a month, enter or collect each person's figures, then close the month to produce everyone's scorecard."));
-    mods.push(item(ICON.download, 'Reports', 'Three reports for any month: 1. each department\'s average score, 2. everyone\'s score in a department, 3. everyone\'s points KPI by KPI. Download any of them as Excel (or all three in one file), or print / save as PDF.'));
+    mods.push(item(ICON.download, 'Reports', 'Three reports for any month: 1. each department\'s average score, 2. everyone\'s score in a department, 3. everyone\'s points KPI by KPI. Download any of them as Excel (or all three in one file), or print / save as PDF. Scorecards + evidence downloads every scorecard in a department with the evidence files behind it, in one zip.'));
     if (can.hr()) mods.push(item(ICON.key, 'Users &amp; access', can.admin()
       ? 'Who can sign in and what they can see or change, the sign-in settings, Preview as, and the activity log.'
       : 'Add sign-in accounts (one by one or for the whole staff list), reset forgotten passwords, turn access off, and see the activity log. Administrator accounts can only be changed by an administrator.'));
