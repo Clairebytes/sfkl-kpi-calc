@@ -1350,3 +1350,49 @@ input.combo-in { padding-right: 28px; background-image: url("data:image/svg+xml,
 .combo-pop li.is-cur { font-weight: 600; }
 .combo-pop li.is-cur::after { content: " ✓"; color: var(--orange); }
 @media print { .combo-pop { display: none !important; } }
+
+/* ==========================================================================
+   Reports (#reports), 27 Nov 2026: three reports per month, each downloadable as Excel or printed / saved as PDF.
+   ========================================================================== */
+.rep-tabs { margin: 0 0 var(--s3); }
+.rep-acts { margin-left: auto; gap: 8px; align-self: flex-end; }
+.rep-head h2 { margin: var(--s3) 0 4px; }
+.rep-head p { margin: 0 0 var(--s3); }
+.rep-table .c-avg { min-width: 180px; }
+.rep-avg { display: flex; align-items: baseline; gap: 4px; margin-bottom: 4px; }
+.rep-avg b { font-size: 18px; }
+.rep-table tr.rep-total td { background: var(--head); border-top: 2px solid var(--line-2); }
+.rep-dept { margin-bottom: var(--s4); }
+.rep-dept .dept-sum .rate { margin-left: 4px; }
+.rep-sum { margin: 0 0 var(--s2); }
+.rep-role h3.role-h { font-size: 15px; }
+.print-only { display: none; }
+@media print {
+  .print-only { display: block; }
+  .rep-head h2 { margin-top: 0; }
+  .rep-table, .rep-table td, .rep-table th, .wrap { background: #fff !important; color: #111 !important; box-shadow: none !important; }
+  .rep-table th { background: #f1f1f1 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rep-table td, .rep-table th { border-color: #bbb !important; }
+  .rep-table tr { break-inside: avoid; }
+  .rep-role, .rep-dept h2 { break-after: avoid; }
+  .rep-dept + .rep-dept { break-before: page; }
+  .wrap { overflow: visible !important; }
+  .bar, .pill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+.rep-table caption { caption-side: top; text-align: left; padding: 8px 12px; }
+/* report 1: the Overview's Departments table with an Average score column (27 Nov 2026) */
+table.depts.with-avg col.c-dept { width: 12%; } table.depts.with-avg col.c-stage { width: 10%; } table.depts.with-avg col.c-avg { width: 13.5%; }
+table.depts.with-avg col.c-out { width: 14.5%; } table.depts.with-avg col.c-act { width: 10%; }
+table.depts.with-avg .rep-avg b { font-size: 20px; }
+table.depts.with-avg .rep-rate { margin-top: 6px; }
+table.depts.with-avg tr.rep-total td { background: var(--head); border-top: 2px solid var(--line-2); }
+@media (max-width: 1000px) { table.depts.with-avg { min-width: 1250px; } }
+@media print { table.depts.with-avg { min-width: 0; font-size: 11px; } table.depts.with-avg col.c-out { width: 20.5%; } }
+/* report options: a small, quiet link that opens the hide choices */
+.rep-opts { align-self: flex-end; padding-bottom: 8px; font-size: 13px; color: var(--muted); }
+.rep-opts summary { cursor: pointer; list-style: none; color: var(--muted); text-decoration: underline dotted; text-underline-offset: 3px; }
+.rep-opts summary::-webkit-details-marker { display: none; }
+.rep-opts[open] summary { margin-bottom: 4px; }
+.rep-opts label { display: flex; align-items: center; gap: 6px; color: var(--ink-2); cursor: pointer; }
+.rep-hidden { display: block; font-size: 12.5px; margin-top: 2px; }
+@media print { .rep-opts { display: none !important; } }

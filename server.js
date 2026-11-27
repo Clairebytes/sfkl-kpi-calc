@@ -11,6 +11,7 @@ const { scoreRule } = require('./lib/suggest');
 const { buildWorkbook } = require('./lib/export');
 const { SOURCES, importTickets, importXlsx, CSV_COLUMNS } = require('./lib/helpdesk');
 const month = require('./lib/month');
+const reports = require('./lib/reports');
 const sources = require('./lib/sources');
 const figures = require('./lib/figures');
 const admin = require('./lib/admin');
@@ -445,6 +446,15 @@ async function sendXlsx(res, wb, name) {
   await wb.xlsx.write(res);
   res.end();
 }
+
+// ---------- Reports: department averages, a department's scores, and everyone's scores KPI by KPI (lib/reports.js) ----------
+app.get('/api/reports', wrap((req, res) => res.json(reports.build(+req.query.period))));
+app.get('/api/reports/xlsx', async (req, res) => {
+  try {
+    const { wb, name } = await reports.workbook(+req.query.period, String(req.query.report || ''), String(req.query.dept || ''), req.query.final === '1', req.query.hide === '1', req.query.nototal === '1');
+    await sendXlsx(res, wb, name);
+  } catch (e) { res.status(400).send(plain(e)); }
+});
 
 // month-end figures from Excel sheets: a sheet with fixed columns for one role and month, filled in and uploaded back
 app.get('/api/month/sheet', async (req, res) => {

@@ -1,6 +1,6 @@
 // SFKL KPI System — screens: Overview (#), Departments & KPIs (#depts, #dept/NAME, #role/ID), People (#people),
 // Data & Sources: where figures come from (#data); a department's monthly figures (#manager/DEPT/figures — old #data/month links go there),
-// Monthly Scores (#month/PERIOD/ROLE), one person's scorecard (#card/PERIOD/ROLE/PERSON),
+// Monthly Scores (#month/PERIOD/ROLE), one person's scorecard (#card/PERIOD/ROLE/PERSON), Reports (#reports/averages|people|detail/PERIOD/DEPT),
 // and the manager view (#manager, #manager/DEPT).
 // Figures from work systems (IT Helpdesk upload, APIs) are hidden for the pilot, until people are used to the system.
 // To bring them back: set this to true and run "node systems-switch.js on".
@@ -156,24 +156,32 @@ const stage = (done, of, weights) => {
     <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${done}" aria-label="${done} of ${of}"><span style="width:${of ? Math.round(100 * done / of) : 0}%"></span></div></div>`;
 };
 // mo: the reporting month, so each department also shows stages 4 and 5 — figures in and scorecards final (Overview and Departments & KPIs)
-function deptTable(depts, mo) {
-  const cols = mo ? 8 : 6;
-  const rows = depts.map(d => {
-    const t = deptTotals(d), out = [], m = mo && (mo.byDept || {})[d.name] || { people: 0, expected: 0, figures: 0, final: 0 };
+// rep (Reports, report 1): the same table with each department's average final score, an "All departments" row,
+// and "See people →" to report 2 — { byName: { [dept]: { average, rating } }, total: { average, rating }, people: dept => href, noTotal }
+function deptTable(depts, mo, rep) {
+  const cols = (mo ? 8 : 6) + (rep ? 1 : 0);
+  const avgCell = a => !a || a.average == null ? '<td><span class="muted">No final scorecards yet</span></td>'
+    : `<td><div class="rep-avg"><b>${n1(a.average)}</b><span class="muted">/ 100</span></div>${bar(Math.round(a.average), 100)}<div class="rep-rate">${ratingPill(a.rating)}</div></td>`;
+  const line = (d, total) => {
+    const t = deptTotals(d), out = [], m = mo && (total ? mo : (mo.byDept || {})[d.name]) || { people: 0, expected: 0, figures: 0, final: 0 };
     if (t.ok < t.roles) out.push(`<span class="pill bad">✕ ${plural(t.roles - t.ok, 'role')} not at 100%</span>`);
     if (t.agreed < t.measures) out.push(`<span class="pill warn">${plural(t.measures - t.agreed, 'calculation')} to agree</span>`);
     if (t.sourced < t.kpis) out.push(`<span class="pill info">${plural(t.kpis - t.sourced, 'KPI')} without a source</span>`);
-    return `<tr data-dept="${esc(d.name.toLowerCase())}"><td><a class="dept-name" href="${deptHref(d.name)}">${esc(d.name)}</a><div class="muted">${plural(t.roles, 'role')} · ${plural(t.kpis, 'KPI')}</div></td>
+    return `<tr${total ? ' class="rep-total"' : ` data-dept="${esc(d.name.toLowerCase())}"`}><td>${total ? `<b class="dept-name">${esc(d.name)}</b>` : `<a class="dept-name" href="${deptHref(d.name)}">${esc(d.name)}</a>`}<div class="muted">${plural(t.roles, 'role')} · ${plural(t.kpis, 'KPI')}</div></td>
       <td>${stage(t.ok, t.roles, true)}</td><td>${stage(t.agreed, t.measures)}</td><td>${stage(t.sourced, t.kpis)}</td>
       ${mo ? `<td>${stage(m.figures, m.expected)}</td><td>${stage(m.final, m.people)}</td>` : ''}
+      ${rep ? avgCell(total ? rep.total : rep.byName[d.name]) : ''}
       <td class="out"><div class="out-list">${out.join('') || `<span class="pill ok">${mo ? 'Set-up complete' : 'Nothing outstanding'}</span>`}</div></td>
-      <td class="num"><a class="btn ghost small" href="${deptHref(d.name)}" aria-label="Open ${esc(d.name)}">Open →</a></td></tr>`;
-  }).join('');
-  return `<div class="wrap"><table class="depts${mo ? ' with-month' : ''}"><colgroup><col class="c-dept"><col class="c-stage"><col class="c-stage"><col class="c-stage">${mo ? '<col class="c-stage"><col class="c-stage">' : ''}<col class="c-out"><col class="c-act"></colgroup>
+      <td class="num${rep ? ' noprint' : ''}">${total ? '' : rep ? `<a class="btn ghost small" href="${rep.people(d.name)}" aria-label="See the people in ${esc(d.name)}">See people →</a>`
+        : `<a class="btn ghost small" href="${deptHref(d.name)}" aria-label="Open ${esc(d.name)}">Open →</a>`}</td></tr>`;
+  };
+  const rows = depts.map(d => line(d)).join('') + (rep && !rep.noTotal && depts.length > 1 ? line({ name: 'All departments', roles: depts.flatMap(d => d.roles) }, true) : '');
+  return `<div class="wrap"><table class="depts${mo ? ' with-month' : ''}${rep ? ' with-avg' : ''}"><colgroup><col class="c-dept"><col class="c-stage"><col class="c-stage"><col class="c-stage">${mo ? '<col class="c-stage"><col class="c-stage">' : ''}${rep ? '<col class="c-avg">' : ''}<col class="c-out"><col class="c-act${rep ? ' noprint' : ''}"></colgroup>
     <tr><th>Department</th><th>KPI weights<div class="th-sub">roles adding up to 100%</div></th><th>Calculations<div class="th-sub">agreed by HR</div></th>
       <th>Data sources<div class="th-sub">KPIs with a source</div></th>
       ${mo ? `<th>Monthly figures<div class="th-sub">in for ${esc(mo.label)}</div></th><th>Scorecards<div class="th-sub">final for ${esc(mo.label)}</div></th>` : ''}
-      <th>${mo ? 'Set-up outstanding' : 'Outstanding'}</th><th></th></tr>
+      ${rep ? '<th>Average score<div class="th-sub">of final scorecards</div></th>' : ''}
+      <th>${mo ? 'Set-up outstanding' : 'Outstanding'}</th><th${rep ? ' class="noprint"' : ''}></th></tr>
     ${rows || `<tr><td colspan="${cols}" class="muted">No departments yet — add the JDs to the JD folder (one sub-folder per department), then click <b>Refresh JDs</b>.</td></tr>`}
     <tr id="dqNone" hidden><td colspan="${cols}" class="muted">No department matches that search.</td></tr></table></div>`;
 }
@@ -2503,6 +2511,101 @@ async function allScores(periodId, dept) {
   bindScoreRows(periodId);
   bindCardFilter();
 }
+// ---------- Reports (HR, administrators, management): three reports for a month, each to view, download as Excel, or print / save as PDF ----------
+const REPORT_TABS = [['averages', '1. Department averages', 'Each department and the average score of its people.'],
+  ['people', '2. Department scores', 'Everyone in each department: their score, rating and whether it is final.'],
+  ['detail', '3. Detailed scores by KPI', 'Everyone\'s points on each KPI, out of its weight, role by role.']];
+// "Final scorecards only": hides the people whose scorecard is not complete yet (reports 2 and 3, and their Excel); kept while moving between reports
+let repFinal = false;
+// all three reports: leave out the departments that are not complete (not every scorecard final yet); report 1: leave out the
+// "All departments" row. The choices sit under a small "Options" link, and neither a printout nor the Excel file says anything was left out
+let repHideDepts = false, repHideTotal = false;
+// the Options panel opens only when clicked; it stays open just for the redraw after ticking a box (not when moving to another report)
+let repOptsKeep = false;
+async function reportsPage(tab, periodId, dept) {
+  tab = REPORT_TABS.some(t => t[0] === tab) ? tab : 'averages';
+  const periods = await api('/api/periods');
+  const period = periods.find(p => p.id === periodId) || periods[0];
+  const href = (t, p = period?.id, d = dept) => `#reports/${t}/${p || ''}${d && t !== 'averages' ? `/${encodeURIComponent(d)}` : ''}`;
+  const [, title, lead] = REPORT_TABS.find(t => t[0] === tab);
+  const head = pageHead('Reports', 'Pick a report and a month. Each report can be downloaded as an Excel file, or printed / saved as a PDF.');
+  if (!period) { $('#view').innerHTML = head + '<div class="card">No month is open yet, so there is nothing to report.</div>'; return; }
+  const r = await api(`/api/reports?period=${period.id}`);
+  // a department is complete once everyone in it has a final scorecard
+  const complete = n => { const d = r.depts.find(x => x.name === n); return !!d && d.people > 0 && d.final === d.people; };
+  const hideD = repHideDepts, undone = [...new Set([...r.setup.map(d => d.name), ...r.depts.map(d => d.name)])].filter(n => !complete(n));
+  const showDepts = r.depts.filter(d => !hideD || complete(d.name));
+  if (dept && !showDepts.some(d => d.name === dept)) dept = '';
+  const depts = dept ? showDepts.filter(d => d.name === dept) : showDepts;
+  const fin = repFinal, shown = ps => fin ? ps.filter(p => p.rating) : ps;
+  const hidden = depts.reduce((a, d) => a + d.notFinal, 0);
+  // all three reports in one Excel file, with the options as they are set (each report remembers its own)
+  const xlsxAll = `/api/reports/xlsx?period=${period.id}&report=all${repFinal ? '&final=1' : ''}${hideD ? '&hide=1' : ''}${repHideTotal ? '&nototal=1' : ''}`;
+  const xlsx = `/api/reports/xlsx?period=${period.id}&report=${tab}${dept && tab !== 'averages' ? `&dept=${encodeURIComponent(dept)}` : ''}${fin ? '&final=1' : ''}${hideD ? '&hide=1' : ''}${repHideTotal && tab === 'averages' ? '&nototal=1' : ''}`;
+  // with "Final scorecards only", the line counts just the people shown
+  const deptLine = d => fin ? `${plural(d.final, 'person', 'people')}${d.average != null ? ` · average final score <b>${n1(d.average)}</b> / 100 ${ratingPill(d.rating)}` : ''}` : `${plural(d.people, 'person', 'people')} · <b>${d.final}</b> final${d.notFinal ? ` · ${d.notFinal} not final yet` : ''}${d.average != null ? ` · average final score <b>${n1(d.average)}</b> / 100 ${ratingPill(d.rating)}` : ''}`;
+  const why = (p, role) => !sameAs100(role.roleWeight) ? `Role's KPI weights add up to ${pct(role.roleWeight)}, not 100%` : `${p.expected - p.figures} of ${p.expected} ${p.expected === 1 ? 'figure' : 'figures'} missing`;
+  const card = (role, p) => `<a class="btn small ghost noprint" href="#card/${period.id}/${role.id}/${p.id}">View scorecard</a>`;
+  const who = p => `<b>${esc(p.name)}</b>${p.staff_no ? ` <span class="muted">${esc(p.staff_no)}</span>` : ''}`;
+  let body;
+  if (!r.depts.length) body = `<div class="card muted">Nobody is scored in ${esc(period.label)} yet.</div>`;
+  else if (!showDepts.length) body = `<div class="card muted">No department is complete yet for ${esc(period.label)}.</div>`;
+  else if (tab === 'averages') {
+    // the Overview's Departments table for this month, with each department's average; the total row adds up only the departments shown
+    // "Final scorecards only": every count is over the people with a final scorecard
+    const asFinal = d => fin ? { ...d, people: d.final, notFinal: 0, figures: d.figuresFinal, expected: d.expectedFinal } : d;
+    const keep = d => !hideD || !undone.includes(d.name), setup = r.setup.filter(keep), sd = r.depts.filter(keep).map(asFinal);
+    const add = f => sd.reduce((a, d) => a + d[f], 0), fins = add('final');
+    const avg = fins ? sd.reduce((a, d) => a + (d.average || 0) * d.final, 0) / fins : null;
+    const level = v => { const l = r.levels.find(x => v >= x.min); return { level: l.level, label: l.label }; };
+    const mo = { label: period.label, byDept: Object.fromEntries(r.depts.map(d => [d.name, asFinal(d)])), people: add('people'), expected: add('expected'), figures: add('figures'), final: fins };
+    body = deptTable(setup, mo, { byName: mo.byDept, total: { average: avg, rating: avg == null ? null : level(avg) }, people: n => href('people', period.id, n), noTotal: repHideTotal });
+  }
+  else if (tab === 'people') body = depts.map(d => `<section class="rep-dept"><h2 class="role-h"><span>${esc(d.name)}</span><span class="dept-tag">${plural(fin ? d.final : d.people, 'person', 'people')}</span></h2>
+      <div class="wrap"><table class="rep-table"><caption><div class="dept-sum">${deptLine(d)}</div></caption>
+      <tr><th>Person</th><th>Status</th><th class="num">Score</th><th>Rating</th><th class="noprint"></th></tr>
+      ${d.roles.flatMap(role => shown(role.people).map(p => `<tr><td>${who(p)}<div class="muted">${esc(role.name)}</div></td>
+        <td>${p.rating ? '<span class="pill ok">✓ Final</span>' : `<span class="pill warn">Not final</span><div class="muted">${why(p, role)}</div>`}</td>
+        <td class="num"><b>${n1(p.earned)}</b> <span class="muted">/ ${p.rating ? 100 : n1(p.withData)}</span>${p.rating ? '' : '<div class="muted">so far</div>'}</td>
+        <td>${ratingPill(p.rating)}</td><td class="num noprint">${card(role, p)}</td></tr>`)).join('')}
+      ${fin && !d.final ? '<tr><td colspan="5" class="muted">No final scorecards in this department yet.</td></tr>' : ''}
+      </table></div></section>`).join('');
+  else body = depts.map(d => `<section class="rep-dept"><h2 class="dept-h">${esc(d.name)}</h2><div class="dept-sum rep-sum">${deptLine(d)}</div>
+      ${(fin && !d.final ? '<div class="card muted">No final scorecards in this department yet.</div>' : '') + d.roles.filter(role => shown(role.people).length).map(role => `<section class="mgr-role rep-role"><h3 class="role-h"><span>${esc(role.name)}</span><span class="dept-tag">${plural(shown(role.people).length, 'person', 'people')}</span></h3>
+        <div class="wrap"><table class="sum rep-table"><tr><th>Person</th>${role.kpis.map(k => `<th class="num">${k.no}. ${esc(k.name)}<div class="muted-h">weight ${n1(k.weight)}</div></th>`).join('')}
+          <th class="num">Total</th><th>Status</th><th>Rating</th><th class="noprint"></th></tr>
+        ${shown(role.people).map(p => `<tr><td>${who(p)}</td>
+          ${role.kpis.map(k => { const x = p.kpis[k.id]; return `<td class="num">${x && x.points != null ? `<b>${n1(x.points)}</b> <span class="muted">/ ${n1(k.weight)}</span>` : '<span class="pill warn">no figure</span>'}</td>`; }).join('')}
+          <td class="num"><b>${n1(p.earned)}</b> <span class="muted">/ ${p.rating ? 100 : n1(p.withData)}</span>${p.rating ? '' : '<div class="muted">so far</div>'}</td>
+          <td>${p.rating ? '<span class="pill ok">Final</span>' : `<span class="pill warn">Not final</span>`}</td><td>${ratingPill(p.rating)}</td>
+          <td class="num noprint">${card(role, p)}</td></tr>`).join('')}</table></div></section>`).join('')}</section>`).join('');
+  $('#view').innerHTML = `<div class="noprint">${head}</div>
+    <nav class="fig-tabs rep-tabs noprint" aria-label="Reports">${REPORT_TABS.map(([t, label]) => `<a class="ftab" href="${href(t)}"${t === tab ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+    <div class="card filters noprint"><label class="field">Month<select id="rpP">${periods.map(p => `<option value="${p.id}"${p.id === period.id ? ' selected' : ''}>${esc(p.label)}${p.closed ? ' · closed' : ''}</option>`).join('')}</select></label>
+      ${tab !== 'averages' ? `<label class="field">Department<select id="rpD"><option value="">All departments</option>${showDepts.map(d => `<option${d.name === dept ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>` : ''}
+      <details class="rep-opts"${repOptsKeep ? ' open' : ''}><summary>Options</summary>
+        <label><input type="checkbox" id="rpH"${repHideDepts ? ' checked' : ''}> Hide departments that are not complete</label>
+        <label><input type="checkbox" id="rpF"${repFinal ? ' checked' : ''}> Final scorecards only (hide ones not complete yet)</label>
+        ${tab === 'averages' ? `<label><input type="checkbox" id="rpT"${repHideTotal ? ' checked' : ''}> Hide the All departments row</label>` : ''}</details>
+      <div class="row rep-acts">${r.depts.length ? `<a class="btn" href="${xlsx}">${ICON.download}Download Excel</a><a class="btn ghost" href="${xlsxAll}" title="Reports 1, 2 and 3 for every department, in one Excel file">${ICON.download}Download all 3 reports</a><button type="button" class="ghost" id="rpPrint">Print / save as PDF</button>` : ''}</div></div>
+    <div class="rep-head"><h2>${esc(title.replace(/^\d\. /, ''))}${tab !== 'averages' && dept ? ` — ${esc(dept)}` : ''}</h2>
+      <p class="muted">${esc(lead)} Reporting month <b>${esc(period.label)}</b>${period.closed ? ' (closed — final)' : ' (open — scores can still change until the month is closed)'}.
+      ${tab === 'detail' ? 'Each KPI shows the points earned out of its weight.' : 'Averages count final scorecards only.'}
+      ${fin && hidden ? `<span class="noprint rep-hidden">${plural(hidden, 'scorecard that is', 'scorecards that are')} not final yet ${hidden === 1 ? 'is' : 'are'} hidden.</span>` : ''}
+      ${hideD && undone.length ? `<span class="noprint rep-hidden">Hidden: ${esc(undone.join(', '))} (not every scorecard is final yet).</span>` : ''}</p>
+      <p class="muted print-only">Produced ${esc(new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }))} · Confidential — internal HR performance data</p></div>
+    ${body}
+    ${tab !== 'people' ? '<style>@page { size: A4 landscape; }</style>' : ''}`;
+  $('#rpP').onchange = e => { location.hash = href(tab, e.target.value); };
+  if ($('#rpD')) $('#rpD').onchange = e => { location.hash = href(tab, period.id, e.target.value); };
+  if ($('#rpPrint')) $('#rpPrint').onclick = () => window.print();
+  repOptsKeep = false; // moving to another report (or month) opens it closed
+  const opt = set => e => { set(e.target.checked); repOptsKeep = true; route(); };
+  if ($('#rpF')) $('#rpF').onchange = opt(v => { repFinal = v; });
+  if ($('#rpH')) $('#rpH').onchange = opt(v => { repHideDepts = v; });
+  if ($('#rpT')) $('#rpT').onchange = opt(v => { repHideTotal = v; });
+}
+
 // a manager with people further down than their direct reports gets "Reports to you directly / Everyone below you"
 const teamSplit = () => ME.role === 'manager' && (ME.direct || []).length > 0 && ME.direct.length < ME.team.length;
 const whoSwitch = (directHref, allHref, all, label) => `<div class="field"><span>Show</span><div class="seg" role="group" aria-label="${label}">
@@ -3169,6 +3272,7 @@ function helpPage() {
     if (role !== 'management') mods.push(item(ICON.people, 'People', "The staff list, each person's KPI role and who they report to."));
     mods.push(item(ICON.db, 'Data &amp; Sources', 'Where the figures come from each month, gathered in one place.'));
     mods.push(item(ICON.scale, 'Monthly Scores', "Open a month, enter or collect each person's figures, then close the month to produce everyone's scorecard."));
+    mods.push(item(ICON.download, 'Reports', 'Three reports for any month: 1. each department\'s average score, 2. everyone\'s score in a department, 3. everyone\'s points KPI by KPI. Download any of them as Excel (or all three in one file), or print / save as PDF.'));
     if (can.hr()) mods.push(item(ICON.key, 'Users &amp; access', can.admin()
       ? 'Who can sign in and what they can see or change, the sign-in settings, Preview as, and the activity log.'
       : 'Add sign-in accounts (one by one or for the whole staff list), reset forgotten passwords, turn access off, and see the activity log. Administrator accounts can only be changed by an administrator.'));
@@ -3201,12 +3305,13 @@ function route() {
   const pe = h.match(/^people(?:\/(lines|own))?$/);
   const td = h.match(/^todo\/(all|notfinal|final|figures|calcs|weights)(?:\/(\d+))?$/);
   const as = h.match(/^scores(?:\/(\d*))?(?:\/(.+))?$/);
-  const nav = sy ? 'data' : mo || c || as ? 'month' : h === 'depts' || d || m ? 'depts' : pe ? 'people' : u ? 'users' : h === 'help' ? 'help' : 'home';
+  const rp = h.match(/^reports(?:\/(\w+))?(?:\/(\d*))?(?:\/(.+))?$/);
+  const nav = sy ? 'data' : mo || c || as ? 'month' : rp ? 'reports' : h === 'depts' || d || m ? 'depts' : pe ? 'people' : u ? 'users' : h === 'help' ? 'help' : 'home';
   document.querySelectorAll('[data-nav]').forEach(a => { a.classList.toggle('on', a.dataset.nav === nav); a.toggleAttribute('aria-current', a.dataset.nav === nav); });
   if (!document.body.classList.contains('mgr')) sideMonth();
   const p = th ? teamHome(+th[1] || null) : tm ? (tm[1] === 'scores' ? teamScores(+tm[2] || null, tm[3]) : teamFigures(+tm[2] || null, tm[3])) : mi ? myCard(+mi[1] || null) : mg ? (mg[1] ? (mg[2] === 'scores' ? managerScores(decodeURIComponent(mg[1])) : managerPage(decodeURIComponent(mg[1]), mg[2], +mg[3] || null)) : managerPick()) : m ? rolePage(+m[1])
     : mo ? monthPage(+mo[1] || null, +mo[2] || null) : c ? cardPage(+c[1], +c[2], +c[3]) : dt && dt[1] ? dataMonthPage(+dt[2] || null, +dt[3] || null) : sy ? systemsPage()
-    : as ? allScores(+as[1] || null, as[2] ? decodeURIComponent(as[2]) : '') : td ? todoPage(td[1], +td[2] || null) : d ? deptPage(decodeURIComponent(d[1])) : h === 'depts' ? deptsPage() : pe ? peoplePage(pe[1]) : u ? usersPage(u[1]) : h === 'help' ? helpPage() : home();
+    : as ? allScores(+as[1] || null, as[2] ? decodeURIComponent(as[2]) : '') : rp ? reportsPage(rp[1], +rp[2] || null, rp[3] ? decodeURIComponent(rp[3]) : '') : td ? todoPage(td[1], +td[2] || null) : d ? deptPage(decodeURIComponent(d[1])) : h === 'depts' ? deptsPage() : pe ? peoplePage(pe[1]) : u ? usersPage(u[1]) : h === 'help' ? helpPage() : home();
   // a page that takes a moment: the old one dims and a bar runs along the top, so the click is seen straight away
   const slow = setTimeout(() => document.body.classList.add('loading'), 150), mine = ++routeNo;
   return p.catch(e => { if (!e.quiet) $('#view').innerHTML = `<div class="hint bad"><b>This page could not be shown.</b> ${esc(e.message)} <a href="${startPage() || '#'}">Back to the start</a></div>`; })
