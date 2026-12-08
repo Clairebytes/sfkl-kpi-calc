@@ -367,6 +367,19 @@ app.get('/api/role/:id/jdacks', wrap((req, res) => res.json(jdack.forRole(+req.p
 app.get('/api/team/jdacks', wrap((req, res) => res.json(jdack.forPeople(req.user.team))));
 app.get('/api/jdacks/outstanding', wrap((req, res) => res.json(jdack.outstanding())));
 
+// what is wrong in each department, for HR to send to that department (lib/issues.js): the list, and an Excel file
+app.get('/api/issues', wrap((req, res) => res.json(require('./lib/issues').summary())));
+app.get('/api/issues/xlsx', async (req, res) => {
+  try {
+    const dept = req.query.dept ? String(req.query.dept) : '';
+    const buf = await require('./lib/issues').workbook(dept);
+    const name = `${dept ? `${dept} - ` : 'All departments - '}KPI system errors ${new Date().toISOString().slice(0, 10)}.xlsx`.replace(/[^\w .&()-]/g, '');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    res.end(Buffer.from(buf));
+  } catch (e) { res.status(400).send(plain(e)); }
+});
+
 app.get('/api/export', async (req, res) => {
   try {
     const wb = await buildWorkbook(checkAll());

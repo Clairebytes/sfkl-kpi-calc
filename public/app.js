@@ -224,6 +224,7 @@ async function home() {
     ${s.scan?.error ? `<div class="hint bad">${esc(s.scan.error)}</div>` : ''}
     ${s.scan?.errors?.length ? `<div class="hint">${plural(s.scan.errors.length, 'JD file')} could not be read: ${s.scan.errors.map(e => esc(e.file)).join('; ')}. Check they open in Word, then click Refresh JDs.</div>` : ''}
     ${followBox(fu, '', 'HR').replace('<th>Role or department</th>', '<th>Role, or document</th>')}
+    <div id="issuesBox"></div>
     <h2>${period ? `${esc(period.label)} — where the month is now` : 'The month'}</h2>
     ${monthTracker(period, r, s, true)}
     <h2>Needs attention</h2>
@@ -244,7 +245,20 @@ async function home() {
       : `<p class="setup-ok">✓ KPI &amp; JD set-up complete — ${plural(c.roles, 'role')} in ${plural(s.depts.length, 'department')}, calculations agreed, every KPI has a figure source. <a href="#depts">Departments &amp; roles →</a></p>`}
     ${can.admin() ? '<div id="sysBox"></div>' : ''}`;
   bindSugDone();
+  issuesBox($('#issuesBox')).catch(() => {});
   if (can.admin()) adminSystem($('#sysBox')).catch(e => { $('#sysBox').innerHTML = `<div class="hint bad">${esc(e.message)}</div>`; });
+}
+// each department's errors as an Excel file, for HR to send to that department (lib/issues.js)
+const issuesHref = d => `/api/issues/xlsx${d ? `?dept=${encodeURIComponent(d)}` : ''}`;
+async function issuesBox(el) {
+  if (!el || !can.hr()) return;
+  const list = await api('/api/issues');
+  if (!list.length) { el.innerHTML = ''; return; }
+  const n = list.reduce((a, d) => a + d.n, 0);
+  el.innerHTML = `<section class="card iss-box" aria-labelledby="issH"><h3 id="issH">Send each department its errors</h3>
+    <p class="muted">Download a department's list as an Excel file and send it to them: what is wrong in their JDs (KPI count, weights, HR's JD template, source of target), the source documents still to come, and the people on the staff list with no JD yet — each with what to do.</p>
+    <div class="iss-list">${list.map(d => `<a class="btn ghost small" href="${issuesHref(d.dept)}" title="Download ${esc(d.dept)}'s errors (Excel)">${ICON.download}${esc(d.dept)} <span class="count">${d.n}</span></a>`).join('')}
+      <a class="btn small" href="${issuesHref('')}" title="One Excel file, a sheet per department">${ICON.download}All departments <span class="count">${n}</span></a></div></section>`;
 }
 // the administrator's System panel: accounts and sign-in, from Users & access, and the latest activity
 async function adminSystem(el) {
@@ -707,7 +721,8 @@ async function deptPage(name) {
     ${pageHead(esc(d.name), 'Open a role to check its KPIs, agree how each one is calculated and see where its figures come from.',
       `<div class="head-actions"><button class="ghost hr-only" id="dAdd" aria-controls="addRoleBox">${ICON.plus}Add a role</button>
         <button class="ghost hr-only" id="dImp" aria-controls="jdBox">${ICON.upload}Import JDs</button>
-        <button class="hr-only" id="dSwap" aria-controls="swapDept">${ICON.refresh}Replace JDs</button></div>`)}
+        <button class="hr-only" id="dSwap" aria-controls="swapDept">${ICON.refresh}Replace JDs</button>
+        <a class="btn ghost hr-only" id="dIss" href="${issuesHref(d.name)}" title="Everything wrong in ${esc(d.name)}'s JDs, as an Excel file to send to the department" hidden>${ICON.download}Download errors</a></div>`)}
     ${manageBar({ rename: d.name, what: 'department' })}
     <section class="panel action-panel hr-only" id="addRoleBox" hidden aria-labelledby="arH">
       <div class="panel-head"><div><h2 id="arH">Add a role to ${esc(d.name)} without a JD</h2><p class="muted">For a role whose JD is not written yet: you then type its KPIs in. When its JD is ready, open the role and click <b>Upload its JD</b>.</p></div>
@@ -738,6 +753,8 @@ async function deptPage(name) {
   $('#dAdd').onclick = () => show('addRoleBox');
   $('#dImp').onclick = () => show('jdBox');
   $('#dSwap').onclick = () => show('swapDept');
+  // Download errors: only when the department has something to fix (HR)
+  if (can.hr()) api('/api/issues').then(l => { const x = l.find(i => i.dept === d.name), b = $('#dIss'); if (x && b) { b.hidden = false; b.insertAdjacentHTML('beforeend', ` <span class="count">${x.n}</span>`); } }).catch(() => {});
   bindOffRoles();
   // Close: hides the panel and forgets what the last import or replacement said
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => {
@@ -2756,7 +2773,7 @@ function hrFollowItems(pre, acks) {
   }
   // someone signed their scorecard but does NOT agree with the rating: escalated to HR, who follows it up and replies (lib/review.js)
   for (const x of (acks && acks.escalations) || []) bad.push({ where: x.name, sub: `${x.month} scorecard${x.role ? ` · ${x.role}` : ''}`,
-    what: `✕ <b>Does not agree with their ${esc(x.month)} rating</b> (signed ${esc(fmtDay(x.at))}${x.appeal_by ? `; may appeal until ${esc(x.appeal_by)}` : ''}): “${esc(x.reason || '')}”. Follow it up and write HR's reply — HR can't sign until then.`, go: [`#card/${x.period}/${x.roleId}/${x.employee}`, 'Follow up →'] });
+    what: `✕ <b>Does not agree with their ${esc(x.month)} rating</b> (signed ${esc(fmtDay(x.at))}${x.appeal_by ? `; may appeal until ${esc(x.appeal_by)}` : ''}): “${esc(x.reason || '')}”. Follow it up and write HR's reply on the scorecard, or sign it as it is.`, go: [`#card/${x.period}/${x.roleId}/${x.employee}`, 'Follow up →'] });
   // someone does NOT agree with their JD: HR replies on the role page, or uploads a corrected JD (lib/jdack.js)
   for (const x of (acks && acks.disagreed) || []) bad.push({ where: x.name, sub: `Does not agree with the JD · ${x.role || ''}`,
     what: `✕ <b>Does not agree with their JD</b> (${esc(fmtDay(x.at))}): “${esc(x.reason || '')}”. Reply to them, or upload a corrected JD.`, go: [`#role/${x.roleId}`, 'Reply →'] });
@@ -2768,6 +2785,8 @@ function hrFollowItems(pre, acks) {
   for (const g of (acks && acks.noJd) || []) todo.push({ where: g.dept, sub: 'People with no JD', what: `<b>${plural(g.n, 'person', 'people')}</b> with no JD yet: ${esc(g.designations.slice(0, 4).map(x => `${x.d}${x.c > 1 ? ` (${x.c})` : ''}`).join(', '))}${g.designations.length > 4 ? ` +${g.designations.length - 4} more designations` : ''}. Upload their JD, or pick their role on Staff &amp; reporting lines if it is already in.`, go: ['#people/norole', 'See who →'] });
   for (const r of pre) {
     const nos = l => l.map(k => k.no).join(', '), total = r.kpis.reduce((a, k) => a + (k.weight || 0), 0), ch = r.jd.check, out = [];
+    // the JD's job title was left as the template's placeholder ("[Job Title]"): the role shows under that name (lib/issues.js)
+    if (/\[[^\]]*\]/.test(r.name) || /^\s*(job|document|position)\s+title\s*$/i.test(r.name)) out.push(`The job title in the JD${r.jd.file ? ` <b>${esc(r.jd.file)}</b>` : ''} was left as the template placeholder "${esc(r.name)}" — fill in the real job title in the JD, then replace it`);
     // HR's rule: 3 to 5 KPIs adding up to 100% (lib/kpirules.js); a role that breaks it is locked for the open month
     if (r.rule && !r.rule.ok) out.push(`${r.rule.locked ? '🔒 ' : ''}It has <b>${plural(r.rule.kpis, 'KPI')}</b>${r.rule.kpis < r.rule.min || r.rule.kpis > r.rule.max ? ` — HR's JD template allows ${r.rule.min} to ${r.rule.max}` : ''}${!sameAs100(r.rule.total) ? `, and its weights add up to <b>${n1(r.rule.total)}%</b>, not 100%` : ''}${r.rule.locked ? ` — its figures and scorecards are locked for ${esc(r.period ? r.period.label : 'this month')} until a corrected JD is uploaded` : r.rule.from ? ` — from <b>${monthName(r.rule.from)}</b> it will be locked unless a corrected JD is uploaded` : ''}`);
     else if (r.kpis.length && !sameAs100(total)) out.push(`The KPI weights add up to <b>${n1(total)}%</b>, not 100% — nobody in this role can get a final score`);
@@ -3275,6 +3294,8 @@ let hrTab = 'ready'; // HR signatures: ready · waiting · done (kept while the 
 const sigMarks = c => c && c.signed ? `<span class="sc-tile-sig">${[['employee', 'Employee'], ['manager', 'Line manager'], ['hr', 'HR']].map(([k, l]) => `<span class="${c.signed[k] ? 'sig-yes' : 'sig-no'}">${c.signed[k] ? '✓' : '○'} ${l}</span>`).join('')}</span>` : '<span class="muted">—</span>';
 // where a scorecard is with its signatures: not needed (before November 2026) · waiting (employee or line manager still to sign) · ready (HR to sign) · done
 const hrStage = p => !p.comments || !p.comments.needed || !p.comments.signed ? 'none' : p.comments.signed.hr ? 'done' : p.comments.escalated ? 'escalated' : p.comments.signed.employee && p.comments.signed.manager ? 'ready' : 'waiting';
+// HR signs a scorecard whose employee does not agree with the rating: an alert first (HR may sign anyway, or follow it up first)
+const hrSignOk = (name, why) => !why ? Promise.resolve(true) : ask(`⚠ ${name} does not agree with the rating.\n\nTheir reasons: “${why}”\n\nYou can follow it up first and write HR's reply on the scorecard. Sign as HR anyway? The scorecard becomes final.`, { ok: 'Sign anyway', cancel: 'Not yet' });
 const signedLine = s => s ? `<span class="pill ok">✓ Signed</span><div class="muted">${esc(s.by || '')}${s.at ? ` · ${esc(when(s.at))}` : ''}</div>` : '<span class="pill warn">Not yet</span>';
 let cyBasisEdit = null;   // the KPI whose "target based on" HR is typing
 let cyRegEdit = null;     // the KPI whose register details (baseline, owner, automatic from) HR is typing
@@ -3345,9 +3366,9 @@ async function cyclePage(tab, periodId, dept) {
     const score = p => `<td class="num"><b>${n1(p.earned)}</b> <span class="muted">/ ${p.rating || p.figures === p.expected ? 100 : n1(p.withData)}</span></td>`;
     const tabBtn = (k, label, cls) => `<button type="button" class="link ftab" role="tab" data-hrtab="${k}" aria-selected="${hrTab === k}">${label} <span class="n ${cls}">${n(k)}</span></button>`;
     const views = {
-      escalated: ['The employee signed but ticked <b>I disagree</b> with the rating. HR follows each one up (talks to them and the line manager, checks the figures and evidence), then writes HR\'s reply on the scorecard: either the rating stands, and HR signs, or it goes back to the line manager to change. HR can\'t sign until the reply is written.',
+      escalated: ['The employee signed but ticked <b>I disagree</b> with the rating. HR follows each one up (talks to them and the line manager, checks the figures and evidence), then writes HR\'s reply on the scorecard: either the rating stands, and HR signs, or it goes back to the line manager to change. HR can also sign it as it is, after confirming an alert.',
         (role, p) => `${score(p)}<td class="cy-reason">“${esc((p.notes && p.notes.emp_view_text) || '')}”<div class="muted">signed ${p.signs && p.signs.employee ? esc(when(p.signs.employee.at)) : ''}</div></td><td>${p.notes && p.notes.appeal_by ? esc(p.notes.appeal_by) : '—'}</td>
-          <td class="num"><a class="btn small" href="#card/${period.id}/${role.id}/${p.id}">Follow up →</a></td>`,
+          <td class="num"><a class="btn small" href="#card/${period.id}/${role.id}/${p.id}">Follow up →</a>${mayHr ? ` <button type="button" class="ghost small" data-hrsign="${p.id}" data-name="${esc(p.name)}" data-why="${esc((p.notes && p.notes.emp_view_text) || '-')}">Sign anyway</button>` : ''}</td>`,
         ['Score', 'Their reasons', 'May appeal until', ''], 'Nobody has disagreed with their rating.'],
       ready: [`Scorecards the employee and the line manager have both signed. Click a person to read their figures and comments, or <b>View scorecard</b> for the whole scorecard, then click <b>Sign as HR</b>. Once HR signs, the scorecard is final.`,
         (role, p) => `${score(p)}<td>${signedLine(p.signs && p.signs.employee)}${p.notes && p.notes.emp_view === 'disagree' && p.notes.hr_reply ? `<div><span class="pill warn" title="${esc(p.notes.hr_reply)}">Disagreed — HR replied: the rating stands</span></div>` : ''}</td><td>${signedLine(p.signs && p.signs.manager)}</td>
@@ -3391,7 +3412,7 @@ async function cyclePage(tab, periodId, dept) {
   // HR signatures: switch list, sign, take a signature back (the page redraws where it was)
   const again = () => { const y = window.scrollY; return route().then(() => window.scrollTo(0, y)); };
   document.querySelectorAll('[data-hrtab]').forEach(b => b.onclick = () => { hrTab = b.dataset.hrtab; again(); });
-  document.querySelectorAll('[data-hrsign]').forEach(b => b.onclick = async () => { b.disabled = true;
+  document.querySelectorAll('[data-hrsign]').forEach(b => b.onclick = async () => { if (!await hrSignOk(b.dataset.name, b.dataset.why)) return; b.disabled = true;
     try { await api(`/api/signs/${period.id}/${b.dataset.hrsign}`, { method: 'POST', body: { part: 'hr' } }); toast(`Signed as HR — ${b.dataset.name}'s scorecard is final`); await again(); }
     catch (err) { b.disabled = false; toast(err.message, true); } });
   document.querySelectorAll('[data-hrunsign]').forEach(b => b.onclick = async () => {
@@ -4008,7 +4029,7 @@ async function cardNotes(el, s, p) {
   const escNow = !!c.emp_signed_at && c.emp_view === 'disagree' && !(c.hr_reply_at && c.hr_reply_at > c.emp_signed_at);
   const escForm = hrSigns && open && !pv && escNow ? `<form class="sc-form sc-esc noprint" id="scEsc"><div class="sc-form-h">⚠ Escalated to HR — ${esc(p.name)} does not agree with the rating</div>
       <div class="sc-text"><span class="muted">Their reasons:</span> ${esc(c.emp_view_text || '')}</div>${c.appeal_by ? `<div class="muted">They may appeal until ${esc(c.appeal_by)} (5 working days after the line manager signed).</div>` : ''}
-      <p class="muted">Follow it up (talk to ${esc(p.name.split(' ')[0])} and the line manager, check the figures and the evidence), then write what you found and pick the outcome. HR can't sign this scorecard until then.</p>
+      <p class="muted">Follow it up (talk to ${esc(p.name.split(' ')[0])} and the line manager, check the figures and the evidence), then write what you found and pick the outcome. You can also sign it as it is (HR line at the bottom) — you are asked to confirm first.</p>
       ${ta('reply', "HR's reply", `What you found when you followed it up, and what was agreed. ${esc(p.name.split(' ')[0])} and the line manager read it on the scorecard and by email.`, '')}
       <fieldset class="sc-rec"><legend><b>Outcome</b></legend><label><input type="radio" name="outcome" value="stands"> The rating stands — then HR signs and the scorecard is final</label>
         <label><input type="radio" name="outcome" value="back"> Send it back to the line manager to change — their signature and ${esc(p.name.split(' ')[0])}'s are taken back; the line manager changes B–D (or the figures) and signs again, then ${esc(p.name.split(' ')[0])} answers E again</label></fieldset>
@@ -4066,7 +4087,7 @@ async function cardNotes(el, s, p) {
     catch (err) { btn.disabled = false; fail(err); } };
   const line = (label, by, at, extra = '') => `<div class="sig-line${at ? ' signed' : ''}">${label}${at ? `<em class="sig-name">✓ ${esc(by)}</em>` : '<span></span>'}${at ? `<small>Signed ${esc(when(at))}</small>` : 'Date'}${extra}</div>`;
   const hrBtn = !hrSigns || !open ? '' : c.hr_signed_at ? '<button type="button" class="ghost small noprint" data-unsign="hr">Take HR\'s signature back</button>'
-    : escNow ? '<span class="pill bad noprint">Escalated to HR — write HR\'s reply first</span>'
+    : escNow ? '<span class="pill bad noprint">⚠ Disagrees with the rating</span> <button type="button" class="small noprint" data-signhr>Sign as HR anyway</button>'
     : c.mgr_signed_at && c.emp_signed_at ? '<button type="button" class="small noprint" data-signhr>Sign as HR</button>' : '<span class="muted noprint">HR signs last, after the line manager and the employee</span>';
   // in the order they sign: line manager, employee, HR
   if ($('#scSign')) $('#scSign').innerHTML = line('1. Line manager', c.mgr_signed_by, c.mgr_signed_at) + line('2. Employee', c.emp_signed_by, c.emp_signed_at) + line('3. HR', c.hr_signed_by, c.hr_signed_at, hrBtn);
@@ -4074,6 +4095,7 @@ async function cardNotes(el, s, p) {
   document.querySelectorAll('[data-unsign]').forEach(b => b.onclick = async () => {
     try { await api(`/api/signs/${s.period.id}/${p.id}/${b.dataset.unsign}`, { method: 'DELETE' }); toast('Signature taken back'); await again(); } catch (err) { fail(err); } });
   if ($('[data-signhr]')) $('[data-signhr]').onclick = async () => {
+    if (escNow && !await hrSignOk(p.name, c.emp_view_text || '')) return;
     try { await api(`/api/signs/${s.period.id}/${p.id}`, { method: 'POST', body: { part: 'hr' } }); toast('Signed as HR'); await again(); } catch (err) { fail(err); } };
   // at the top of the scorecard: what the person looking at it still has to write, with a link down to the box
   const call = $('#scCall');
@@ -4081,7 +4103,7 @@ async function cardNotes(el, s, p) {
     const go = (id, label) => `<button type="button" class="small" data-go="${id}">${label} ↓</button>`;
     call.innerHTML = shut && ruleLock ? `<div class="hint warn sc-call">🔒 <b>This scorecard is locked</b> — the role's JD ${esc(ruleLock.replace(/^it /, ''))}. See below.</div>`
     : shut ? `<div class="hint warn sc-call">🔒 <b>This scorecard can't be filled in yet</b> — the source of target is not uploaded for ${gap.length === 1 ? `KPI ${gap[0].no}` : `KPIs ${gap.map(k => k.no).join(', ')}`}. ${go('scLock', 'See what is missing')}</div>`
-      : escForm ? `<div class="hint warn sc-call">⚠ <b>Escalated to HR:</b> ${esc(p.name)} signed but does not agree with the rating. Follow it up and write HR's reply before HR signs. ${go('scEsc', 'Follow it up')}</div>`
+      : escForm ? `<div class="hint warn sc-call">⚠ <b>Escalated to HR:</b> ${esc(p.name)} signed but does not agree with the rating. Follow it up and write HR's reply, or sign it as it is. ${go('scEsc', 'Follow it up')}</div>`
       : canSelf && canSignNow && c.mgr_signed_at && !c.emp_signed_at ? `<div class="hint sc-call">✍ <b>Your line manager has written and signed comments B, C and D.</b> Read them, answer E (do you agree with the rating?), then sign your scorecard. ${go('scResp', 'Read and sign')}</div>`
       : canSelf ? `<div class="hint${c.self_text ? ' good' : ''} sc-call">${c.self_text
         ? `✓ Your self-reflection (A) for ${esc(s.period.label)} is saved. You can change it until the month is closed. ${go('scSelf', 'Open it')}`

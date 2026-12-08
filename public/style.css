@@ -1851,3 +1851,8 @@ details.np-box[open] { display: block; background: var(--card); border: 1px soli
 .sc-form.sc-esc { border-left-color: #B5482E; background: var(--no); }
 .sc-hrr { border-top: 1px dashed var(--line-2); margin-top: 8px; padding-top: 8px; }
 .cy-reason { max-width: 420px; white-space: normal; }
+/* HR Dashboard: send each department its errors (lib/issues.js) */
+.iss-box { margin: var(--s3) 0; }
+.iss-box h3 { margin: 0 0 4px; }
+.iss-list { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.iss-list .count, #dIss .count { margin-left: 6px; font-weight: 700; }
