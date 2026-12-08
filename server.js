@@ -49,7 +49,7 @@ const wrap = fn => (req, res) => { try { fn(req, res); } catch (e) { res.status(
 
 // ---------- signing in: everything else under /api needs a signed-in user, and is checked against the rules in lib/auth.js ----------
 app.use('/api', auth.sameOrigin, auth.attach);
-app.get('/api/auth/me', (req, res) => req.user ? res.json({ user: req.user }) : res.status(401).json({ signedOut: true, setup: auth.noUsers(), codes: auth.staffCodes(), firstOpen: auth.firstOpenOn() }));
+app.get('/api/auth/me', (req, res) => req.user ? res.json({ user: req.user, cap: require('./lib/scoring').cap() }) : res.status(401).json({ signedOut: true, setup: auth.noUsers(), codes: auth.staffCodes(), firstOpen: auth.firstOpenOn() }));
 // a password, then (when email is set up) a code emailed to them; or, for staff, only a code to their work email
 const wrapAsync = fn => async (req, res) => { try { await fn(req, res); } catch (e) { res.status(400).json({ error: plain(e) }); } };
 app.post('/api/auth/login', wrapAsync(async (req, res) => res.json(await auth.login(req, res))));
@@ -222,6 +222,8 @@ app.get('/api/role/:id', wrap((req, res) => {
 
 // where a KPI's figures come from (any role — this is not in the JD, so a re-scan keeps it)
 app.put('/api/kpi/:id/source', wrap((req, res) => { sources.choose(+req.params.id, req.body); res.json({ ok: true }); }));
+// the KPI register's own details: baseline, owner, and for a KPI not filled by a system, the month it will be (lib/sources.js)
+app.put('/api/kpi/:id/register', wrap((req, res) => res.json(sources.register(+req.params.id, req.body || {}))));
 
 // ---------- roles and KPIs typed into the app (for departments with no JD file yet) ----------
 const manualRole = id => {
@@ -538,6 +540,9 @@ app.get('/api/targets/:id/file', (req, res) => {
 app.delete('/api/targets/:id', wrap((req, res) => { targets.remove(+req.params.id, req.user.name); res.json({ ok: true }); }));
 // what each rating level means (the rating & reward matrix), for the hover text on every rating
 app.get('/api/levels', (req, res) => res.json(month.levelsOut()));
+// scoring rules: the rating bands and the cap (lib/scoring.js) — they count for months still open
+app.get('/api/scoring', (req, res) => res.json(require('./lib/scoring').get()));
+app.put('/api/scoring', wrap((req, res) => res.json(require('./lib/scoring').save(req.body || {}))));
 app.post('/api/month/calculate', wrap((req, res) => res.json(month.calculate(+req.body.period, +req.body.role))));
 app.put('/api/month/result', wrap((req, res) => { month.enter(+req.body.period, +req.body.employee, +req.body.measure, req.body); res.json({ ok: true }); }));
 app.post('/api/month/use-system', wrap((req, res) => res.json(month.useSystem(+req.body.period, +req.body.employee, +req.body.measure))));
@@ -614,6 +619,8 @@ app.get('/api/comments/:period/:employee', wrap((req, res) => res.json({ comment
   sourcesMissing: (p => p ? review.sourcesMissing(p, req.params.employee) : [])(db.prepare('SELECT * FROM periods WHERE id = ?').get(+req.params.period)) })));
 app.put('/api/comments/:period/:employee', wrap((req, res) => res.json({ comments: review.save(+req.params.period, +req.params.employee, req.body.part, req.body, req.user.name) })));
 app.post('/api/signs/:period/:employee', wrap((req, res) => res.json({ comments: review.sign(+req.params.period, +req.params.employee, String(req.body.part || ''), req.user.name) })));
+// HR's follow-up when the employee does not agree with the rating (lib/review.js)
+app.post('/api/escalation/:period/:employee', wrap((req, res) => res.json({ comments: require('./lib/review').reply(+req.params.period, +req.params.employee, req.body, req.user.name) })));
 app.delete('/api/signs/:period/:employee/:part', wrap((req, res) => res.json({ comments: review.unsign(+req.params.period, +req.params.employee, req.params.part) })));
 app.get('/api/reports/xlsx', async (req, res) => {
   try {

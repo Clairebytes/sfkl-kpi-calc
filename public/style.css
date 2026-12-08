@@ -1424,6 +1424,11 @@ table.cy-figs .ev-none { color: var(--no-ink); font-weight: 700; font-size: 12.5
 table.cy-pre { font-size: 13px; } table.cy-pre td { vertical-align: top; } table.cy-pre td:nth-child(5) { min-width: 210px; }
 .cy-b + .cy-b, .cy-m + .cy-m { margin-top: 6px; }
 form.cy-basis input { width: 100%; min-width: 220px; margin-bottom: 6px; }
+/* the KPI register's own details on the pre-scorecard (baseline, owner, when a system fills it) */
+.cy-regc { min-width: 190px; }
+.cy-reg-l { margin-bottom: 3px; }
+form.cy-reg label { display: block; margin-bottom: 6px; font-size: 13px; }
+form.cy-reg input { display: block; width: 100%; min-width: 180px; margin-top: 2px; }
 .sc-ch { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin: 20px 0 6px; color: var(--ink-2); }
 .sc-form { border: 1px solid var(--line-2); border-left: 4px solid var(--orange); border-radius: var(--r-sm); background: var(--card); padding: 12px 14px; margin: 10px 0 14px; display: grid; gap: 10px; }
 .sc-form-h { font-weight: 700; }
@@ -1828,3 +1833,21 @@ details.np-box[open] { display: block; background: var(--card); border: 1px soli
 .np-how label { display: block; margin: 4px 0; font-size: 13px; }
 .np-form select[multiple] { min-width: 320px; } .np-form textarea { width: 100%; } .np-form > button { align-self: flex-start; }
 .np-was { margin-left: var(--s2); font-size: 12.5px; }
+
+/* the KPI register's boxes on a manager's KPI card (baseline, owner, when a system fills it) */
+.mk-reg { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line, #e3e3e3); }
+.mk-reg-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.mk-reg-row label { flex: 1 1 200px; font-size: 13px; }
+.mk-reg-row label .muted { display: block; font-size: 12px; }
+.mk-reg-row input { width: 100%; margin-top: 2px; }
+
+/* Users & access → Scoring rules */
+.sr-form h2 { margin: 6px 0 4px; font-size: 16px; }
+.sr-bands input { width: 100%; max-width: 260px; }
+.sr-bands input.sr-min { width: 72px; text-align: right; }
+.sr-form .row { margin-top: 12px; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sr-cap { display: flex; align-items: center; gap: 6px; }
+/* part E: escalated to HR (the employee disagrees with the rating), and HR's reply under E */
+.sc-form.sc-esc { border-left-color: #B5482E; background: var(--no); }
+.sc-hrr { border-top: 1px dashed var(--line-2); margin-top: 8px; padding-top: 8px; }
+.cy-reason { max-width: 420px; white-space: normal; }

@@ -80,6 +80,9 @@ const ICON = Object.fromEntries(Object.entries({
 // the five SFKL performance levels, always shown with their words (not by colour alone)
 // hovering shows what the level means (the rating & reward matrix on the appraisal scorecard: /api/levels)
 let RATING_INFO = [];
+// the most one KPI can score, as a % of its weight (Users & access → Scoring rules; lib/scoring.js)
+let SCORE_CAP = 100;
+const capWords = c => (c || SCORE_CAP) > 100 ? `up to ${c || SCORE_CAP}% above the target` : 'max 100%';
 const levelTip = level => { const l = RATING_INFO.find(x => x.level === level); return l ? `Level ${l.level} (${l.range}): ${l.title}\n\n${l.meaning}\n\nMerit eligibility: ${l.merit}\nWhat follows: ${l.action}` : ''; };
 const ratingPill = r => r ? `<span class="rate r${r.level}" title="${esc(levelTip(r.level))}">L${r.level} · ${esc(r.label)}</span>` : '<span class="rate r0">Provisional — not final</span>';
 // the five levels on a scorecard: the scale (the person's own level marked; hover a level for what it means), then
@@ -1028,7 +1031,7 @@ function scoreExample(kind, direction, target, unit, scoring) {
   }
   if (t <= 0) return 'With a target of 0 everyone earns all the points — set a target above 0.';
   if (scoring === 'met') return `For example: ${at(t)} or more earns all the points; ${at(t * 0.95)} earns none.`;
-  return `For example: ${at(t)} or more earns all the points; ${at(t * 0.9)} earns 90% of them (${r(t * 0.9)} ÷ ${r(t)}).`;
+  return `For example: ${at(t)} or more earns all the points; ${at(t * 0.9)} earns 90% of them (${r(t * 0.9)} ÷ ${r(t)}).${SCORE_CAP > 100 ? ` Above the target earns more, up to ${SCORE_CAP}% of the points.` : ''}`;
 }
 
 function bindMeasureForm(f) {
@@ -1762,8 +1765,10 @@ function workingOf(m, r) {
   const actual = r.denominator != null ? `${n1(r.numerator)} ÷ ${n1(r.denominator)}${u === '%' ? ' × 100' : ''} = ${n1(v)}${u}` : `${n1(v)}${u}`;
   let score;
   if (m.scoring === 'met') score = (m.direction === '<=' ? v <= t : v >= t) ? `target ${SIGN[m.direction]} ${t}${u} met → 100%` : `target ${SIGN[m.direction]} ${t}${u} missed → 0%`;
-  else if (m.direction === '<=') score = v <= t ? `at or under ${t}${u} → 100%` : `over target: ${t} ÷ ${n1(v)} = ${n1(r.score)}%`;
-  else score = v >= t ? `at or above ${t}${u} → 100%` : `${n1(v)} ÷ ${t} = ${n1(r.score)}%`;
+  // the score is the view's own (r.score), so the words always match it, whatever the cap
+  else if (m.direction === '<=') score = v <= t ? `at or under ${t}${u} → ${n1(r.score)}%` : `over target: ${t} ÷ ${n1(v)} = ${n1(r.score)}%`;
+  else if (!(t > 0)) score = `→ ${n1(r.score)}%`;
+  else { const raw = 100 * v / t; score = `${n1(v)} ÷ ${t} = ${n1(raw)}%${raw > r.score + 0.05 ? ` → capped at ${n1(r.score)}%` : ''}`; }
   return `${actual}; ${score}`;
 }
 
@@ -1781,7 +1786,7 @@ const monthHow = s => `<details class="how"><summary>How month-end works</summar
     <div><b>1. ${SYSTEMS ? 'Raw data' : 'Figures'}</b><span>${SYSTEMS ? 'e.g. the helpdesk ticket list' : LIVE.excel ? 'from an Excel sheet, or typed in' : 'typed in each month'}</span></div>
     <div><b>2. Count per person</b><span>e.g. 41 of 46 tickets answered within SLA</span></div>
     <div><b>3. Actual</b><span>41 ÷ 46 = 89.1%</span></div>
-    <div><b>4. Score</b><span>actual ÷ target, max 100%: 89.1 ÷ 95 = 93.8%</span></div>
+    <div><b>4. Score</b><span>actual ÷ target, ${capWords(s.cap)}: 89.1 ÷ 95 = 93.8%</span></div>
     <div><b>5. Points</b><span>KPI score × weight: 93.8% × 30 = 28.1 (the target earns all 30)</span></div>
     <div><b>6. Total &amp; rating</b><span>all KPIs' points, out of 100 → level 1–5</span></div>
   </div>
@@ -1793,7 +1798,7 @@ const monthHow = s => `<details class="how"><summary>How month-end works</summar
   <p>`
   : `<p><b>1. Figures come in.</b> ${LIVE.excel ? 'KPIs kept in an Excel sheet come in on the figures sheet. Everything else is' : 'For now every figure is'} typed in on the department's monthly figures page, with a note of the evidence. Reading figures straight from a system or an Excel sheet comes later.</p>
   <p><b>2. Saved.</b>`} The result (count, out of, actual) is saved in the <code>results</code> table — one row per measure, person and month.</p>
-  <p><b>3. Score.</b> The database views turn each result into a score: higher is better = actual ÷ target, so reaching the target earns the full weight (75% against an 85% target = 88.2%, 13.2 of 15 points; max 100%); lower-is-better = 100% at or under target, otherwise target ÷ actual; met / not met = 100% or 0%.
+  <p><b>3. Score.</b> The database views turn each result into a score: higher is better = actual ÷ target, so reaching the target earns the full weight (75% against an 85% target = 88.2%, 13.2 of 15 points; ${capWords(s.cap)}); lower-is-better = 100% at or under target, otherwise target ÷ actual; met / not met = 100% or 0%.
   A KPI's score is the average of its measures; its points = KPI score × weight. The total is the sum of points, out of 100.</p>
   <p><b>4. Rating</b> (SFKL 5-point scale): ${s.levels.map(l => `Level ${l.level} ${esc(l.label)} (${l.min}+)`).join(' · ')}. Shown once every KPI of the role has data;
   before that, the total shows how the person is doing so far.</p>
@@ -1835,7 +1840,7 @@ async function cardPage(periodId, roleId, empId, mine = null) {
         <tr><th>Name</th><td>${esc(p.name)}</td><th>Month</th><td>${esc(s.period.label)}</td></tr>
         <tr><th>Role</th><td>${esc(s.role.name)}</td><th>Department</th><td>${esc(s.role.dept)}</td></tr>
         <tr><th>Staff no.</th><td>${esc(p.staff_no || '—')}</td><th>Reports to</th><td>${p.reports_to ? `${esc(p.reports_to.name)}${p.reports_to.role ? `<div class="muted">${esc(p.reports_to.role)}</div>` : ''}` : '—'}</td></tr>
-        <tr><th>Rating</th><td colspan="3">${p.rating ? `<b>Level ${p.rating.level} of 5 — ${esc(p.rating.label)}</b>${(() => { const l = s.levels.find(x => x.level === p.rating.level);
+        <tr><th>Rating</th><td colspan="3">${p.rating ? `<b>Level ${p.rating.level} of 5 — ${esc(p.rating.label)}</b>${p.rating.rounded != null && Math.abs(p.rating.rounded - p.earned) > 0.004 ? ` <span class="muted">· total ${n1(p.earned)} rounded to ${p.rating.rounded}%</span>` : ''}${(() => { const l = s.levels.find(x => x.level === p.rating.level);
             return l && l.meaning ? `<div class="sc-mean">${esc(l.meaning)}</div><div class="muted">Merit eligibility: ${esc(l.merit)} · What follows: ${esc(l.action)}</div>` : ''; })()}`
           : p.locked ? `Not final — 🔒 the role is locked: its JD ${esc(p.locked.replace(/^it /, ''))}. A corrected JD has to be uploaded first`
         : p.srcGap ? `Not final — the source of target is not uploaded for ${plural(p.srcGap, 'KPI')}, so this scorecard can't be filled in yet`
@@ -1862,7 +1867,7 @@ async function cardPage(periodId, roleId, empId, mine = null) {
             : '<span class="ev-none">✕ No evidence attached</span>'}</li>`).join('')}</ul></div>`;
       })()}
       ${missing.length ? `<p class="muted">No data this month for: ${missing.map(k => `${k.no}. ${esc(k.name)}`).join(', ')}.</p>` : ''}
-      <p class="muted">Score: higher is better = actual ÷ target, so reaching the target earns the full weight (75% against an 85% target = 88.2%, 13.2 of 15 points; max 100%); lower-is-better = 100% at or under target, else target ÷ actual; met / not met = 100% or 0%.
+      <p class="muted">Score: higher is better = actual ÷ target, so reaching the target earns the full weight (75% against an 85% target = 88.2%, 13.2 of 15 points; ${capWords(s.cap)}); lower-is-better = 100% at or under target, else target ÷ actual; met / not met = 100% or 0%.
         Points = KPI score × weight. Rating (SFKL 5-point): ${s.levels.map(l => `L${l.level} ${l.min}+`).join(' · ')}.
         ${SYSTEMS && s.imported ? `Helpdesk figures as imported on ${new Date(s.imported).toLocaleString('en-GB')}.` : ''}</p>
       <div id="scNotes"><div class="muted noprint">Loading the comments…</div></div>
@@ -2433,6 +2438,10 @@ async function managerPage(deptName, tab, periodId, roleId = null) {
         <input data-w="other" placeholder="Type its name, then press Enter" value="${esc(k.source_other)}"${k.data_from === 'system' && !k.source_id && k.source_other ? '' : ' hidden'}></div>
       ${sheetBlock(k)}
       <div class="which after"${AFTER[k.data_from] ? '' : ' hidden'}>${AFTER[k.data_from] || ''}</div>
+      <div class="mk-reg"><div class="q">For the KPI register <span class="muted">— saved as you leave each box</span></div>
+        <div class="mk-reg-row"><label>Baseline <span class="muted">the figure it starts from</span><input data-r="baseline" value="${esc(k.baseline || '')}" maxlength="120" placeholder="e.g. 78% (Oct 2026)"></label>
+          <label>Owner <span class="muted">who owns this figure</span><input data-r="owner" value="${esc(k.owner || '')}" maxlength="120" placeholder="e.g. Customer Care Manager"></label>
+          ${k.status && k.status.key === 'connected' ? '' : `<label>A system fills it from <span class="muted">month, if planned</span><input type="month" data-r="auto_from" value="${esc(k.auto_from || '')}"></label>`}</div></div>
     </div>`;
   $('#view').innerHTML = `
     <div class="mgr-intro">
@@ -2491,6 +2500,11 @@ async function managerPage(deptName, tab, periodId, roleId = null) {
       showSheet(el, k); saved(el); toast(`Uploaded ${file.name}`);
     } catch (e) { fail(e); }
   };
+  // the KPI register's boxes: each is saved when it changes
+  document.querySelectorAll('.mk [data-r]').forEach(inp => inp.onchange = async () => {
+    const el = inp.closest('.mk'), k = kpis.get(+el.dataset.k);
+    try { const out = await api(`/api/kpi/${k.id}/register`, { method: 'PUT', body: { [inp.dataset.r]: inp.value } }); Object.assign(k, out); saved(el); } catch (e) { fail(e); inp.value = k[inp.dataset.r] || ''; }
+  });
   document.querySelectorAll('.mk').forEach(el => {
     const k = kpis.get(+el.dataset.k), which = el.querySelector('.which.sys'), sel = el.querySelector('[data-w="id"]'), other = el.querySelector('[data-w="other"]');
     el.querySelectorAll('.choice').forEach(b => b.onclick = () => {
@@ -2740,6 +2754,9 @@ function hrFollowItems(pre, acks) {
       : x.status === 'approved' ? (x.itSent ? 'Fully approved and sent to IT: put it into the system.' : `Fully approved: send it to IT.${x.itError ? ` ${esc(x.itError)}` : ''}`) : null;
     if (what) (x.status === 'returned' ? bad : todo).push({ where: x.role, sub: `KPI revision ${x.no} · ${x.dept}`, what, go: [`#revisions`, 'Open →'] });
   }
+  // someone signed their scorecard but does NOT agree with the rating: escalated to HR, who follows it up and replies (lib/review.js)
+  for (const x of (acks && acks.escalations) || []) bad.push({ where: x.name, sub: `${x.month} scorecard${x.role ? ` · ${x.role}` : ''}`,
+    what: `✕ <b>Does not agree with their ${esc(x.month)} rating</b> (signed ${esc(fmtDay(x.at))}${x.appeal_by ? `; may appeal until ${esc(x.appeal_by)}` : ''}): “${esc(x.reason || '')}”. Follow it up and write HR's reply — HR can't sign until then.`, go: [`#card/${x.period}/${x.roleId}/${x.employee}`, 'Follow up →'] });
   // someone does NOT agree with their JD: HR replies on the role page, or uploads a corrected JD (lib/jdack.js)
   for (const x of (acks && acks.disagreed) || []) bad.push({ where: x.name, sub: `Does not agree with the JD · ${x.role || ''}`,
     what: `✕ <b>Does not agree with their JD</b> (${esc(fmtDay(x.at))}): “${esc(x.reason || '')}”. Reply to them, or upload a corrected JD.`, go: [`#role/${x.roleId}`, 'Reply →'] });
@@ -3194,7 +3211,7 @@ async function reportsPage(tab, periodId, dept) {
     const keep = d => !hideD || !undone.includes(d.name), setup = r.setup.filter(keep), sd = r.depts.filter(keep).map(asFinal);
     const add = f => sd.reduce((a, d) => a + d[f], 0), fins = add('final');
     const avg = fins ? sd.reduce((a, d) => a + (d.average || 0) * d.final, 0) / fins : null;
-    const level = v => { const l = r.levels.find(x => v >= x.min); return { level: l.level, label: l.label }; };
+    const level = v => { const rv = Math.round(v), l = r.levels.find(x => rv >= x.min) || r.levels[r.levels.length - 1]; return { level: l.level, label: l.label }; }; // rounded to a whole %, as the server does
     const mo = { label: period.label, byDept: Object.fromEntries(r.depts.map(d => [d.name, asFinal(d)])), people: add('people'), expected: add('expected'), figures: add('figures'), final: fins };
     body = deptTable(setup, mo, { byName: mo.byDept, total: { average: avg, rating: avg == null ? null : level(avg) }, people: n => href('people', period.id, n), noTotal: repHideTotal,
       cards: n => { const d = r.depts.find(x => x.name === n); return d && (fin ? d.final : d.people) ? zipUrl(n) : null; } }); // no button when there is no scorecard to put in it
@@ -3257,9 +3274,10 @@ let hrTab = 'ready'; // HR signatures: ready · waiting · done (kept while the 
 // a scorecard's three signatures as small ✓ / ○ marks (employee, line manager, HR)
 const sigMarks = c => c && c.signed ? `<span class="sc-tile-sig">${[['employee', 'Employee'], ['manager', 'Line manager'], ['hr', 'HR']].map(([k, l]) => `<span class="${c.signed[k] ? 'sig-yes' : 'sig-no'}">${c.signed[k] ? '✓' : '○'} ${l}</span>`).join('')}</span>` : '<span class="muted">—</span>';
 // where a scorecard is with its signatures: not needed (before November 2026) · waiting (employee or line manager still to sign) · ready (HR to sign) · done
-const hrStage = p => !p.comments || !p.comments.needed || !p.comments.signed ? 'none' : p.comments.signed.hr ? 'done' : p.comments.signed.employee && p.comments.signed.manager ? 'ready' : 'waiting';
+const hrStage = p => !p.comments || !p.comments.needed || !p.comments.signed ? 'none' : p.comments.signed.hr ? 'done' : p.comments.escalated ? 'escalated' : p.comments.signed.employee && p.comments.signed.manager ? 'ready' : 'waiting';
 const signedLine = s => s ? `<span class="pill ok">✓ Signed</span><div class="muted">${esc(s.by || '')}${s.at ? ` · ${esc(when(s.at))}` : ''}</div>` : '<span class="pill warn">Not yet</span>';
 let cyBasisEdit = null;   // the KPI whose "target based on" HR is typing
+let cyRegEdit = null;     // the KPI whose register details (baseline, owner, automatic from) HR is typing
 // why a scorecard is not final yet, in words (the same order the server checks)
 // a role on Scorecard filling whose KPIs still miss their source of target: nobody in it can be filled in yet
 const srcLockRole = (role, period) => { const miss = role.kpis.filter(k => k.tdoc && k.tdoc.needed && !k.tdoc.ok);
@@ -3321,14 +3339,18 @@ async function cyclePage(tab, periodId, dept) {
         role => `${srcLockRole(role, period)}<details class="cy-kpis"><summary>KPI by KPI — the figures, then the evidence for each KPI (${plural(role.kpis.length, 'KPI')})</summary>${cyKpis(role)}</details>`)}`;
   } else if (tab === 'sign') {
     // HR signs last: ready = the employee and the line manager have signed; waiting = not yet; done = HR has signed (final)
-    if (!['ready', 'waiting', 'done'].includes(hrTab)) hrTab = 'ready';
+    if (!['escalated', 'ready', 'waiting', 'done'].includes(hrTab)) hrTab = 'ready';
     const n = k => ppl.filter(p => hrStage(p) === k).length, shown = roles.map(x => ({ ...x, people: x.people.filter(p => hrStage(p) === hrTab) })).filter(x => x.people.length);
     const mayHr = can.hr() && !ME.preview && !period.closed;
     const score = p => `<td class="num"><b>${n1(p.earned)}</b> <span class="muted">/ ${p.rating || p.figures === p.expected ? 100 : n1(p.withData)}</span></td>`;
     const tabBtn = (k, label, cls) => `<button type="button" class="link ftab" role="tab" data-hrtab="${k}" aria-selected="${hrTab === k}">${label} <span class="n ${cls}">${n(k)}</span></button>`;
     const views = {
+      escalated: ['The employee signed but ticked <b>I disagree</b> with the rating. HR follows each one up (talks to them and the line manager, checks the figures and evidence), then writes HR\'s reply on the scorecard: either the rating stands, and HR signs, or it goes back to the line manager to change. HR can\'t sign until the reply is written.',
+        (role, p) => `${score(p)}<td class="cy-reason">“${esc((p.notes && p.notes.emp_view_text) || '')}”<div class="muted">signed ${p.signs && p.signs.employee ? esc(when(p.signs.employee.at)) : ''}</div></td><td>${p.notes && p.notes.appeal_by ? esc(p.notes.appeal_by) : '—'}</td>
+          <td class="num"><a class="btn small" href="#card/${period.id}/${role.id}/${p.id}">Follow up →</a></td>`,
+        ['Score', 'Their reasons', 'May appeal until', ''], 'Nobody has disagreed with their rating.'],
       ready: [`Scorecards the employee and the line manager have both signed. Click a person to read their figures and comments, or <b>View scorecard</b> for the whole scorecard, then click <b>Sign as HR</b>. Once HR signs, the scorecard is final.`,
-        (role, p) => `${score(p)}<td>${signedLine(p.signs && p.signs.employee)}</td><td>${signedLine(p.signs && p.signs.manager)}</td>
+        (role, p) => `${score(p)}<td>${signedLine(p.signs && p.signs.employee)}${p.notes && p.notes.emp_view === 'disagree' && p.notes.hr_reply ? `<div><span class="pill warn" title="${esc(p.notes.hr_reply)}">Disagreed — HR replied: the rating stands</span></div>` : ''}</td><td>${signedLine(p.signs && p.signs.manager)}</td>
           <td class="num">${mayHr ? `<button type="button" class="small" data-hrsign="${p.id}" data-name="${esc(p.name)}">✍ Sign as HR</button>` : `<span class="muted">${period.closed ? 'Month closed' : 'HR signs'}</span>`}</td>`,
         ['Score', 'Employee', 'Line manager', ''], `No scorecard is waiting for HR's signature${n('waiting') ? ` — ${plural(n('waiting'), 'scorecard')} ${n('waiting') === 1 ? 'is' : 'are'} not ready yet: see <b>Not ready yet</b> for what each is waiting for` : ''}.`],
       waiting: ['Not ready for HR yet: figures still missing, comments B, C and D not written, or the employee or line manager has not signed. The last column says what is still to happen.',
@@ -3342,10 +3364,11 @@ async function cyclePage(tab, periodId, dept) {
     const [note, cells, heads, none] = views[hrTab];
     body = !r.needsComments ? `<div class="card muted">${esc(period.label)} does not need signatures: they start with November 2026. See <a href="${href('post')}">4. Final scorecards</a>.</div>`
       : `<div class="metrics small">
+          ${n('escalated') ? statCard(null, `${n('escalated')}`, 'Escalated to HR', 'they disagree with the rating — HR follows up', false) : ''}
           ${statCard(null, `${n('ready')}`, 'Ready for HR to sign', 'employee and line manager have signed', !n('ready'))}
           ${statCard(null, `${n('waiting')}`, 'Not ready yet', 'waiting for figures, comments or signatures', !n('waiting'))}
           ${statCard(null, `${n('done')} <small>of ${ppl.length}</small>`, 'Signed by HR', bar(n('done'), ppl.length), n('done') === ppl.length)}</div>
-        <div class="fig-tabs sc-tabs" role="tablist" aria-label="HR signatures">${tabBtn('ready', 'Ready for HR to sign', 'n-warn')}${tabBtn('waiting', 'Not ready yet', 'n-plain')}${tabBtn('done', 'Signed by HR', 'n-ok')}</div>
+        <div class="fig-tabs sc-tabs" role="tablist" aria-label="HR signatures">${n('escalated') || hrTab === 'escalated' ? tabBtn('escalated', 'Escalated to HR', 'n-bad') : ''}${tabBtn('ready', 'Ready for HR to sign', 'n-warn')}${tabBtn('waiting', 'Not ready yet', 'n-plain')}${tabBtn('done', 'Signed by HR', 'n-ok')}</div>
         <p class="muted tab-note">${note}</p>
         ${shown.length ? cyGroups(shown, period, cells, heads) : `<p class="tab-none neutral">${none}</p>`}`;
   } else {
@@ -3629,7 +3652,9 @@ function cyDetail(role, p) {
   return `<div class="wrap"><table class="cy-figs"><tr><th>KPI</th><th>Measure</th><th class="num">Figure</th><th>Entered by</th><th>Where it came from</th><th>Evidence</th></tr>${kpiRows}</table></div>
     <div class="cy-notes">${box('A. Employee self-reflection &amp; achievements', c.self_text, c.self_by, c.self_at)}
       ${box('B. Manager appraisal summary &amp; strengths', c.strengths)}${box('C. Areas for improvement &amp; action plan', c.improve)}
-      ${box('D. Manager final recommendation', c.rec ? `${RECS_WORDS[c.rec] || c.rec}${c.rec_why ? ` — ${c.rec_why}` : ''}` : '', c.mgr_by, c.mgr_at)}</div>`;
+      ${box('D. Manager final recommendation', c.rec ? `${RECS_WORDS[c.rec] || c.rec}${c.rec_why ? ` — ${c.rec_why}` : ''}` : '', c.mgr_by, c.mgr_at)}
+      ${box('E. Employee response to the rating', c.emp_view ? `${c.emp_view === 'agree' ? 'Agrees with the rating' : `Disagrees${c.appeal_by ? ` (may appeal by ${c.appeal_by})` : ''}`}${c.emp_view_text ? ` — ${c.emp_view_text}` : ''}` : '', c.emp_view ? p.name : '', c.emp_view_at)}
+      ${c.hr_reply ? box("HR's follow-up", `${c.hr_outcome === 'back' ? 'Sent back to the line manager to change' : 'The rating stands'} — ${c.hr_reply}`, c.hr_reply_by, c.hr_reply_at) : ''}</div>`;
 }
 function bindCyRows(r, period) {
   document.querySelectorAll('tr.cy-row').forEach(tr => {
@@ -3689,6 +3714,20 @@ async function cyPre(head, tabs, lead, dept, href) {
       ${u.locked ? `<span>🔒 <b>Locked for ${esc(openP ? openP.label : 'this month')}:</b> nobody can fill in this role's figures or scorecards until a corrected JD is uploaded.</span>`
         : !u.ok ? `<span>⚠ From <b>${monthName(u.from)}</b> this role will be locked unless a corrected JD is uploaded.</span>` : ''}</div>`; };
   const ruleOk = shown.filter(r => r.rule && r.rule.ok).length;
+  // the KPI register's own details (Internal Audit's brief): the baseline, who owns the figure, and — unless a system already
+  // fills it — the month it will fill itself ("manual, with a named owner and a date it becomes automatic")
+  const regDone = k => !!(k.baseline && k.owner && (k.auto || k.auto_from)), regOk = ks.filter(regDone).length;
+  const regCell = k => {
+    if (can.hr() && cyRegEdit === k.id) return `<form class="cy-reg" data-kpi="${k.id}">
+      <label>Baseline <span class="muted">(the figure it starts from)</span><input name="baseline" value="${esc(k.baseline || '')}" maxlength="120" placeholder="e.g. 78% (Oct 2026)"></label>
+      <label>Owner <span class="muted">(who owns this figure)</span><input name="owner" value="${esc(k.owner || '')}" maxlength="120" placeholder="e.g. Customer Care Manager"></label>
+      ${k.auto ? '' : `<label>A system fills it from <span class="muted">(month)</span><input type="month" name="auto_from" value="${esc(k.auto_from || '')}"></label>`}
+      <div class="row"><button class="small">Save</button><button type="button" class="ghost small" data-cyrx>Cancel</button></div></form>`;
+    const line = (lbl, v) => `<div class="cy-reg-l"><span class="muted">${lbl}:</span> ${v ? `<b>${esc(v)}</b>` : '<span class="pill warn">not set</span>'}</div>`;
+    return line('Baseline', k.baseline) + line('Owner', k.owner)
+      + (k.auto ? '<div class="cy-reg-l"><span class="pill ok">✓ Filled by a system</span></div>' : `<div class="cy-reg-l"><span class="pill plain">Manual</span></div>${line('A system fills it from', k.auto_from && monthName(`${k.auto_from}-01`))}`)
+      + (can.hr() ? `<button type="button" class="linkish small" data-cyr="${k.id}">${k.baseline || k.owner || k.auto_from ? 'Change' : 'Add'}</button>` : '');
+  };
   $('#view').innerHTML = `${head}${tabs}
     <div class="card filters"><label class="field">Department<select id="cyD"><option value="">All departments</option>${depts.map(d => `<option${d === dept ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label>
       <label class="field">Role<select id="cyR"><option value="">Jump to a role…</option>${shown.map(r => `<option value="${r.id}">${esc(r.name)}${dept ? '' : ` — ${esc(r.dept)}`}</option>`).join('')}</select></label></div>
@@ -3696,14 +3735,15 @@ async function cyPre(head, tabs, lead, dept, href) {
       ${statCard(null, `${named} <small>of ${ks.length}</small>`, 'Targets with a named source', 'an SLA, policy, standard or the period\'s target', named === ks.length)}
       ${statCard('#srcdocs', `${upl} <small>of ${ks.length}</small>`, 'Source documents in', 'needed before the figures are typed in', upl === ks.length)}
       ${statCard(null, `${checkedOk} <small>of ${ks.length}</small>`, 'Sources checked', `${lv('ok')} state the target · ${lv('info')} set by the JD itself`, checkedOk === ks.length)}
-      ${statCard(null, `${sourced} <small>of ${ks.length}</small>`, 'KPIs: where figures come from', 'answered by the manager', sourced === ks.length)}</div>
+      ${statCard(null, `${sourced} <small>of ${ks.length}</small>`, 'KPIs: where figures come from', 'answered by the manager', sourced === ks.length)}
+      ${statCard(null, `${regOk} <small>of ${ks.length}</small>`, 'KPI register complete', 'baseline, owner, and when a system fills it', regOk === ks.length)}</div>
     <p class="muted">The SOPs, SLAs and policies the JDs name are uploaded once on <a href="#srcdocs">Source documents</a>; every KPI that names one is checked against it. A target set each period needs its own document every month, attached here. <b>All of this comes before the month's figures:</b> a KPI's figure boxes stay locked — for managers, for staff on their own figures forms, and for figures from a system — until the source of its target is in.</p>
     ${[...new Set(shown.map(r => r.dept))].map(d => `<h2 class="dept-h">${esc(d)}</h2>${shown.filter(r => r.dept === d).map(r => `<section class="mgr-role" id="cyrole-${r.id}">
       <h3 class="role-h"><span><a href="#role/${r.id}">${esc(r.name)}</a></span><span class="dept-tag">${plural(r.people, 'person', 'people')}</span></h3>
       <p class="muted cy-jd">${r.jd.file ? `From the JD <b>${esc(r.jd.file)}</b>${r.jd.doc_ref ? ` · ${esc(r.jd.doc_ref)}` : ''}${r.jd.version ? ` · version ${esc(r.jd.version)}` : ''}${r.jd.effective && !/^\[/.test(r.jd.effective) ? ` · effective ${esc(r.jd.effective)}` : ''} · section 3, the KPI table` : 'Typed into the system (no JD file yet)'}</p>
       ${jdTemplateLine(r.jd.check)}
       ${ruleLine(r)}
-      <div class="wrap"><table class="cy-pre"><tr><th>#</th><th>KPI</th><th class="num">Weight</th><th>Target (as in the JD)</th><th>Source of target — checked</th><th>Figures to fill each month</th><th>Where the figures come from</th></tr>
+      <div class="wrap"><table class="cy-pre"><tr><th>#</th><th>KPI</th><th class="num">Weight</th><th>Target (as in the JD)</th><th>Source of target — checked</th><th>Figures to fill each month</th><th>Where the figures come from</th><th>Register: baseline, owner, automatic</th></tr>
       ${r.kpis.map(k => `<tr><td>${k.no}</td><td><b>${esc(k.name)}</b>${k.frequency ? `<div class="muted">${esc(k.frequency)}</div>` : ''}</td><td class="num">${n1(k.weight)}%</td>
         <td>${esc(k.target || '—')}${k.measurement ? `<div class="muted">Measured: ${esc(k.measurement)}</div>` : ''}</td>
         <td class="cy-src">${srcCell(r, k)}</td>
@@ -3713,7 +3753,8 @@ async function cyPre(head, tabs, lead, dept, href) {
           ${openP ? (k.files && k.files.length ? `<div class="cy-files"><b>Files uploaded for ${esc(openP.label)}</b><ul>${k.files.map(f => `<li>📎 <a href="/api/evidence/${f.id}/file" target="_blank" rel="noopener">${esc(f.file_name)}</a>
               <span class="muted">${f.person ? esc(f.person) : 'everyone in the role'} · ${fileSize(f.size)} · ${esc(f.by || '')}</span></li>`).join('')}</ul></div>`
             : `<div class="muted cy-files">No file uploaded yet for ${esc(openP.label)}</div>`) : ''}
-          ${k.evidence ? `<div class="muted">Evidence the JD asks for: ${esc(k.evidence)}</div>` : ''}</td></tr>`).join('')}
+          ${k.evidence ? `<div class="muted">Evidence the JD asks for: ${esc(k.evidence)}</div>` : ''}</td>
+        <td class="cy-regc">${regCell(k)}</td></tr>`).join('')}
       </table></div></section>`).join('')}`).join('')}`;
   bindSrcChecks($('#view'), route);
   bindSrcPick($('#view'), route); // a KPI's source of target: an uploaded document + section
@@ -3743,6 +3784,13 @@ async function cyPre(head, tabs, lead, dept, href) {
   $('#cyR').onchange = e => { const el = $(`#cyrole-${e.target.value}`); if (el) el.scrollIntoView({ behavior: 'smooth' }); };
   document.querySelectorAll('[data-cyb]').forEach(b => b.onclick = () => { cyBasisEdit = +b.dataset.cyb; const y = window.scrollY; route().then(() => { window.scrollTo(0, y); $('.cy-basis input')?.focus(); }); });
   document.querySelectorAll('[data-cybx]').forEach(b => b.onclick = () => { cyBasisEdit = null; const y = window.scrollY; route().then(() => window.scrollTo(0, y)); });
+  document.querySelectorAll('[data-cyr]').forEach(b => b.onclick = () => { cyRegEdit = +b.dataset.cyr; const y = window.scrollY; route().then(() => { window.scrollTo(0, y); $('.cy-reg input')?.focus(); }); });
+  document.querySelectorAll('[data-cyrx]').forEach(b => b.onclick = () => { cyRegEdit = null; const y = window.scrollY; route().then(() => window.scrollTo(0, y)); });
+  document.querySelectorAll('form.cy-reg').forEach(f => f.onsubmit = async e => {
+    e.preventDefault();
+    const body = { baseline: f.baseline.value, owner: f.owner.value }; if (f.auto_from) body.auto_from = f.auto_from.value;
+    try { await api(`/api/kpi/${f.dataset.kpi}/register`, { method: 'PUT', body }); cyRegEdit = null; toast('Saved'); const y = window.scrollY; await route(); window.scrollTo(0, y); } catch (err) { fail(err); }
+  });
   document.querySelectorAll('form.cy-basis').forEach(f => f.onsubmit = async e => {
     e.preventDefault();
     try { await api(`/api/kpi/${f.dataset.kpi}/basis`, { method: 'PUT', body: { basis: f.basis.value } }); cyBasisEdit = null; toast('Saved'); const y = window.scrollY; await route(); window.scrollTo(0, y); } catch (err) { fail(err); }
@@ -3950,8 +3998,21 @@ async function cardNotes(el, s, p) {
   const showBD = `${show('B. Manager appraisal summary &amp; strengths', c.strengths)}${show('C. Areas for performance improvement &amp; action plan', c.improve)}
     <div class="sc-box"><b>D. Manager final recommendation</b><div>${recLine}</div>${c.rec_why ? `<div class="sc-text"><span class="muted">Justification:</span> ${esc(c.rec_why)}</div>` : '<div class="lines" style="height:36px"></div>'}
       ${c.mgr_by ? `<div class="muted">B–D written by ${esc(c.mgr_by)}${c.mgr_at ? `, ${esc(when(c.mgr_at))}` : ''}</div>` : ''}</div>`;
-  const printed = showA + showBD;
+  const vTick = k => c.emp_view === k ? '☒' : '☐', appealWords = `appeal within 5 working days${c.appeal_by ? `, by ${esc(c.appeal_by)}` : ''}`;
+  const hrReply = c.hr_reply ? `<div class="sc-text sc-hrr"><b>HR's follow-up:</b> ${c.hr_outcome === 'back' ? 'Sent back to the line manager to change' : 'The rating stands'} — ${esc(c.hr_reply)}<div class="muted">— ${esc(c.hr_reply_by || 'HR')}${c.hr_reply_at ? `, ${esc(when(c.hr_reply_at))}` : ''}</div></div>` : '';
+  const showE = `<div class="sc-box"><b>E. Employee response to the rating</b><div>${vTick('agree')} I agree with the rating&nbsp;&nbsp;&nbsp; ${vTick('disagree')} I disagree (give reasons below; ${appealWords})</div>
+    ${c.emp_view_text ? `<div class="sc-text"><span class="muted">Comments:</span> ${esc(c.emp_view_text)}</div>` : c.emp_view ? '' : '<div class="muted noprint">Not answered yet — the employee answers E when they sign, after the line manager has signed.</div><div class="lines" style="height:36px"></div>'}${hrReply}</div>`;
   const ta = (name, label, hint, v) => `<label class="sc-field"><b>${label}</b><span class="muted">${hint}</span><textarea name="${name}" rows="4" maxlength="4000">${esc(v || '')}</textarea></label>`;
+  const printed = showA + showBD + showE;
+  // escalated to HR: the employee signed with "I disagree" and HR has not replied since (lib/review.js)
+  const escNow = !!c.emp_signed_at && c.emp_view === 'disagree' && !(c.hr_reply_at && c.hr_reply_at > c.emp_signed_at);
+  const escForm = hrSigns && open && !pv && escNow ? `<form class="sc-form sc-esc noprint" id="scEsc"><div class="sc-form-h">⚠ Escalated to HR — ${esc(p.name)} does not agree with the rating</div>
+      <div class="sc-text"><span class="muted">Their reasons:</span> ${esc(c.emp_view_text || '')}</div>${c.appeal_by ? `<div class="muted">They may appeal until ${esc(c.appeal_by)} (5 working days after the line manager signed).</div>` : ''}
+      <p class="muted">Follow it up (talk to ${esc(p.name.split(' ')[0])} and the line manager, check the figures and the evidence), then write what you found and pick the outcome. HR can't sign this scorecard until then.</p>
+      ${ta('reply', "HR's reply", `What you found when you followed it up, and what was agreed. ${esc(p.name.split(' ')[0])} and the line manager read it on the scorecard and by email.`, '')}
+      <fieldset class="sc-rec"><legend><b>Outcome</b></legend><label><input type="radio" name="outcome" value="stands"> The rating stands — then HR signs and the scorecard is final</label>
+        <label><input type="radio" name="outcome" value="back"> Send it back to the line manager to change — their signature and ${esc(p.name.split(' ')[0])}'s are taken back; the line manager changes B–D (or the figures) and signs again, then ${esc(p.name.split(' ')[0])} answers E again</label></fieldset>
+      <div class="row"><button class="accent">Save HR's reply</button></div></form>` : '';
   // signatures, in order: the line manager right after writing B–D, then the employee (having read them), HR last (on the HR line at the bottom)
   const stamp = (by, at) => `<span class="sig-stamp">✓ Signed by <b>${esc(by)}</b>, ${esc(when(at))}</span>`;
   const canSignNow = !gap.length && !ruleLock && p.complete; // every figure in (and every source of target): then a scorecard can be signed
@@ -3966,7 +4027,15 @@ async function cardNotes(el, s, p) {
       <div class="sig-row">${stamp(c.mgr_signed_by, c.mgr_signed_at)}${takeBack('manager')}</div></div>` : '';
   const selfForm = selfSigned || (canSelf ? `<form class="sc-form noprint" id="scSelf">${pvNote(p.name)}<fieldset class="pv-wrap"${pv ? ' disabled' : ''}><div class="sc-form-h">Your comment <span class="muted">(optional)</span></div>
       ${ta('self_text', 'A. Employee self-reflection &amp; achievements', 'Your main achievements this month, milestones delivered, challenges you met, and any tools or support you need.', c.self_text)}
-      <div class="row"><button>Save my comment</button>${canSignNow && c.mgr_signed_at ? '<button class="accent" data-sign="1">Save &amp; sign my scorecard</button>' : ''}${c.self_at ? `<span class="muted">Last saved ${esc(when(c.self_at))}</span>` : ''}${!canSignNow ? signHint : !c.mgr_signed_at ? '<span class="muted">You sign after your line manager has written and signed B, C and D — then read them and sign here.</span>' : '<span class="muted">Your line manager has signed: read B, C and D, then sign. HR signs last.</span>'}</div></fieldset></form>` : '');
+      <div class="row"><button>Save my comment</button>${c.self_at ? `<span class="muted">Last saved ${esc(when(c.self_at))}</span>` : ''}${!canSignNow ? signHint : !c.mgr_signed_at ? '<span class="muted">You sign after your line manager has written and signed B, C and D — then read them, answer E and sign.</span>' : '<span class="muted">Your line manager has signed: read B, C and D, then answer E below and sign.</span>'}</div></fieldset></form>` : '');
+  // E. the employee's response to the rating: answered when they sign, after the line manager has signed B–D
+  const respForm = !canSelf ? '' : c.emp_signed_at ? showE
+    : !c.mgr_signed_at ? `<div class="sc-box"><b>E. Your response to the rating</b><div class="muted">You answer this after your line manager has written and signed B, C and D: you tick whether you agree with the rating, then sign your scorecard.</div>${hrReply}</div>`
+    : `<form class="sc-form noprint" id="scResp">${pvNote(p.name)}<fieldset class="pv-wrap"${pv ? ' disabled' : ''}><div class="sc-form-h">E. Your response to the rating <span class="pill warn">needed to sign</span></div>${hrReply}
+      <fieldset class="sc-rec"><legend class="muted">Having read B, C and D:</legend><label><input type="radio" name="view" value="agree"${c.emp_view === 'agree' ? ' checked' : ''}> I agree with the rating</label><label><input type="radio" name="view" value="disagree"${c.emp_view === 'disagree' ? ' checked' : ''}> I disagree (give reasons below; ${appealWords})</label></fieldset>
+      ${ta('view_text', 'Comments', 'Optional if you agree. If you disagree, say what you disagree with and why — HR is told.', c.emp_view_text)}
+      <div class="row"><button>Save</button>${canSignNow ? '<button class="accent" data-sign="1">Save &amp; sign my scorecard</button>' : signHint}${c.emp_view_at ? `<span class="muted">Last saved ${esc(when(c.emp_view_at))}</span>` : ''}</div>
+      <p class="muted sig-note">Signing stamps your name and the date on the Employee line and locks A and E. HR signs last.</p></fieldset></form>`;
   const mgrForm = mgrSigned || (canMgr ? `<form class="sc-form noprint" id="scMgr">${pvNote(ME.name)}<fieldset class="pv-wrap"${pv ? ' disabled' : ''}><div class="sc-form-h">Line manager's comments${need && !p.comments.manager ? ' <span class="pill warn">needed for the scorecard to be final</span>' : need ? ' <span class="pill ok">✓ done</span>' : ''}</div>
       ${ta('strengths', 'B. Manager appraisal summary &amp; strengths', 'Summary of their performance, the skills they showed, and where they did especially well.', c.strengths)}
       ${ta('improve', 'C. Areas for performance improvement &amp; action plan', 'Skill gaps, coaching needed, ways of working to correct, and the development targets agreed.', c.improve)}
@@ -3975,7 +4044,7 @@ async function cardNotes(el, s, p) {
       <div class="row"><button>Save the manager's comments</button>${canSignNow ? '<button class="accent" data-sign="1">Save &amp; sign</button>' : ''}${signHint}${need ? '<span class="muted">B, C, D and the justification must all be filled for the scorecard to be final.</span>' : ''}${c.mgr_at ? `<span class="muted">Last saved by ${esc(c.mgr_by || '')}, ${esc(when(c.mgr_at))}</span>` : ''}</div>${canSignNow ? '<p class="muted sig-note">Signing stamps your name and the date on the Line manager line and locks B, C and D. Then the employee reads them and signs, and HR signs last — the scorecard is final once all three have signed.</p>' : ''}</fieldset></form>` : '');
   el.innerHTML = `<h3 class="sc-ch">Employee &amp; managerial review comments</h3>
     ${shut ? lockBox : need && !p.comments.done ? `<div class="hint noprint">This scorecard becomes <b>final</b> once every figure is in, the line manager has written <b>B, C and D</b>, and it is signed by the <b>line manager</b>, then the <b>employee</b>, and <b>HR</b> last${p.comments.manager && unsignedBy(p.comments).length ? ` — still to sign: <b>${esc(unsignedBy(p.comments).join(', '))}</b>` : ''}.</div>` : ''}
-    ${selfForm || mgrForm ? `<div class="noprint">${selfForm || showA}${mgrForm || showBD}</div><div class="print-only">${printed}</div>` : printed}`;
+    ${selfForm || mgrForm ? `<div class="noprint">${selfForm || showA}${mgrForm || showBD}${respForm || showE}</div><div class="print-only">${printed}</div>` : printed}${escForm}`;
   const send = (form, part) => form.onsubmit = async e => {
     e.preventDefault();
     const b = Object.fromEntries(new FormData(form)); b.part = part;
@@ -3988,8 +4057,16 @@ async function cardNotes(el, s, p) {
   };
   if ($('#scSelf') && $('#scSelf').tagName === 'FORM') send($('#scSelf'), 'employee');
   if ($('#scMgr') && $('#scMgr').tagName === 'FORM') send($('#scMgr'), 'manager');
+  if ($('#scResp')) send($('#scResp'), 'employee');
+  if ($('#scEsc')) $('#scEsc').onsubmit = async e => {
+    e.preventDefault(); const b = Object.fromEntries(new FormData(e.target)), btn = e.target.querySelector('button');
+    if (b.outcome === 'back' && !await ask(`Send ${p.name}'s scorecard back to the line manager?\n\nThe line manager's and ${p.name.split(' ')[0]}'s signatures are taken back. The line manager changes B–D (or the figures) and signs again, then ${p.name.split(' ')[0]} answers E again.`, { ok: 'Send it back', cancel: 'Not yet' })) return;
+    btn.disabled = true;
+    try { await api(`/api/escalation/${s.period.id}/${p.id}`, { method: 'POST', body: b }); toast(b.outcome === 'back' ? 'Reply saved — sent back to the line manager' : 'Reply saved — HR can now sign'); const y = window.scrollY; await route(); window.scrollTo(0, y); }
+    catch (err) { btn.disabled = false; fail(err); } };
   const line = (label, by, at, extra = '') => `<div class="sig-line${at ? ' signed' : ''}">${label}${at ? `<em class="sig-name">✓ ${esc(by)}</em>` : '<span></span>'}${at ? `<small>Signed ${esc(when(at))}</small>` : 'Date'}${extra}</div>`;
   const hrBtn = !hrSigns || !open ? '' : c.hr_signed_at ? '<button type="button" class="ghost small noprint" data-unsign="hr">Take HR\'s signature back</button>'
+    : escNow ? '<span class="pill bad noprint">Escalated to HR — write HR\'s reply first</span>'
     : c.mgr_signed_at && c.emp_signed_at ? '<button type="button" class="small noprint" data-signhr>Sign as HR</button>' : '<span class="muted noprint">HR signs last, after the line manager and the employee</span>';
   // in the order they sign: line manager, employee, HR
   if ($('#scSign')) $('#scSign').innerHTML = line('1. Line manager', c.mgr_signed_by, c.mgr_signed_at) + line('2. Employee', c.emp_signed_by, c.emp_signed_at) + line('3. HR', c.hr_signed_by, c.hr_signed_at, hrBtn);
@@ -4004,7 +4081,8 @@ async function cardNotes(el, s, p) {
     const go = (id, label) => `<button type="button" class="small" data-go="${id}">${label} ↓</button>`;
     call.innerHTML = shut && ruleLock ? `<div class="hint warn sc-call">🔒 <b>This scorecard is locked</b> — the role's JD ${esc(ruleLock.replace(/^it /, ''))}. See below.</div>`
     : shut ? `<div class="hint warn sc-call">🔒 <b>This scorecard can't be filled in yet</b> — the source of target is not uploaded for ${gap.length === 1 ? `KPI ${gap[0].no}` : `KPIs ${gap.map(k => k.no).join(', ')}`}. ${go('scLock', 'See what is missing')}</div>`
-      : canSelf && canSignNow && c.mgr_signed_at && !c.emp_signed_at ? `<div class="hint sc-call">✍ <b>Your line manager has written and signed comments B, C and D.</b> Read them, then sign your scorecard. ${go('scSelf', 'Read and sign')}</div>`
+      : escForm ? `<div class="hint warn sc-call">⚠ <b>Escalated to HR:</b> ${esc(p.name)} signed but does not agree with the rating. Follow it up and write HR's reply before HR signs. ${go('scEsc', 'Follow it up')}</div>`
+      : canSelf && canSignNow && c.mgr_signed_at && !c.emp_signed_at ? `<div class="hint sc-call">✍ <b>Your line manager has written and signed comments B, C and D.</b> Read them, answer E (do you agree with the rating?), then sign your scorecard. ${go('scResp', 'Read and sign')}</div>`
       : canSelf ? `<div class="hint${c.self_text ? ' good' : ''} sc-call">${c.self_text
         ? `✓ Your self-reflection (A) for ${esc(s.period.label)} is saved. You can change it until the month is closed. ${go('scSelf', 'Open it')}`
         : `✍ <b>Write your self-reflection (A) for ${esc(s.period.label)}</b> — your main achievements, the challenges you met, and any tools or support you need. Your line manager reads it before writing B, C and D. ${go('scSelf', 'Write it now')}`}</div>`
@@ -4396,10 +4474,43 @@ const CAN_TABLE = [
   ['Write comments B, C, D (only the line manager — not HR or managers further up)', 'People who report straight to them', 'People who report straight to them', 'People who report straight to them', 'People who report straight to them', '—'],
   ['Sign scorecards (employee and line manager first, HR last)', 'As HR; their own; as line manager', 'As HR; their own; as line manager', 'Their own; as line manager', 'Their own; as line manager', 'Their own'],
   ['People, reporting lines, staff list import, months', '✓', '✓', '—', '—', '—'],
+  ['Scoring rules: the rating bands and the cap on one KPI', '✓', '✓', '—', '—', '—'],
   ['Users & access (add accounts, reset passwords, turn access off), activity log', '✓', '✓', '—', '—', '—'],
   ['Preview as: see the screens as someone else would (read-only)', '✓', '✓ (not as HR)', '—', '—', '—'],
   ['Administrator accounts, sign-in settings, database copy', '✓', '—', '—', '—', '—']
 ];
+// Users & access → Scoring rules (lib/scoring.js): the rating bands (lowest whole % of each level) and the cap on one KPI.
+// Internal Audit's brief: "Bands and cap are settings, not hard-coded." A change counts for months still open.
+async function scoringTab(head, tabs) {
+  const sc = await api('/api/scoring'), edit = can.hr();
+  const rows = sc.levels.map((l, i) => `<tr><td><span class="rate r${l.level}">L${l.level}</span></td>
+    <td>${edit ? `<input name="label${l.level}" value="${esc(l.label)}" maxlength="40" aria-label="Level ${l.level} name">` : esc(l.label)}</td>
+    <td class="num">${edit && l.level !== 1 ? `<input name="min${l.level}" type="number" min="1" max="100" step="1" value="${l.min}" class="sr-min" aria-label="Level ${l.level} lowest score"> %` : `${l.min} %`}</td>
+    <td class="sr-range" data-l="${l.level}">${esc(l.range)}</td></tr>`).join('');
+  $('#view').innerHTML = `${head}${tabs}
+    <p class="muted">How a scorecard's points become a level. <b>A change counts for months still open</b>; a closed month keeps the levels it was closed with.</p>
+    <form class="panel sr-form" id="srF">
+      <h2>1. Rating bands</h2>
+      <p class="muted">The total is <b>rounded to the nearest whole %</b> first, then read against these bands (70.6 → 71% → Level 3 with the bands below). Level 1 always starts at 0%.</p>
+      <div class="wrap"><table class="sr-bands"><tr><th>Level</th><th>Name</th><th class="num">From (lowest whole %)</th><th>Range</th></tr>${rows}</table></div>
+      <h2>2. Cap on one KPI</h2>
+      <p class="muted">The most one KPI can score, as a % of its weight. <b>100%</b> = reaching the target earns the full weight and no more (75% against an 85% target, weight 15 → 13.2 points; 92% → 15 points). Above 100% lets beating the target earn extra.</p>
+      <label class="field">Cap ${edit ? `<span class="sr-cap"><input name="cap" type="number" min="${sc.capMin}" max="${sc.capMax}" step="1" value="${sc.cap}" style="width:90px"> %</span>` : `<b>${sc.cap}%</b>`}</label>
+      ${edit ? `<div class="row"><button>Save scoring rules</button><button type="button" class="ghost" id="srReset">Put back the SFKL defaults</button>
+        <span class="muted">Defaults: ${sc.defaults.levels.map(l => `L${l.level} ${l.min}+`).join(' · ')}, cap ${sc.defaults.cap}%</span></div>` : '<p class="muted">Only HR and administrators change these.</p>'}
+    </form>`;
+  if (!edit) return;
+  const f = $('#srF'), val = n => f.elements.namedItem(n);
+  const read = () => ({ cap: +val('cap').value, levels: sc.levels.map(l => ({ level: l.level, label: val(`label${l.level}`).value, min: l.level === 1 ? 0 : +val(`min${l.level}`).value })) });
+  // the Range column follows the boxes as they are typed in
+  const ranges = () => { const ls = read().levels; ls.forEach((l, i) => { const td = f.querySelector(`.sr-range[data-l="${l.level}"]`); if (td) td.textContent = i === 0 ? `${l.min}% – 100%` : `${l.min}% – ${ls[i - 1].min - 1}%`; }); };
+  f.querySelectorAll('.sr-min').forEach(i => i.oninput = ranges);
+  f.onsubmit = async e => { e.preventDefault(); try { await api('/api/scoring', { method: 'PUT', body: read() }); SCORE_CAP = +val('cap').value; RATING_INFO = []; toast('Scoring rules saved — they count for months still open'); route(); } catch (err) { fail(err); } };
+  $('#srReset').onclick = async () => {
+    if (!await ask(`Put back the SFKL default bands (${sc.defaults.levels.map(l => `L${l.level} ${l.min}+`).join(', ')}) and a ${sc.defaults.cap}% cap?`, { ok: 'Put back the defaults', danger: false })) return;
+    try { await api('/api/scoring', { method: 'PUT', body: { cap: sc.defaults.cap, levels: sc.defaults.levels } }); SCORE_CAP = sc.defaults.cap; RATING_INFO = []; toast('Defaults put back'); route(); } catch (err) { fail(err); }
+  };
+}
 const ago = iso => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 // the Preview as panel, brought into view (from the top bar's "Preview as…") with the cursor in its name box
 let pvJump = false;
@@ -4411,7 +4522,7 @@ function showPreviewBox() {
 }
 async function usersPage(tab) {
   // one job per tab, so the page is short and each thing is easy to find
-  const U_TABS = [['', 'People who can sign in'], ['settings', 'Sign-in settings'], ...(canPreview() ? [['preview', 'Preview as']] : []), ['roles', 'What each role can do'], ['activity', 'Activity']];
+  const U_TABS = [['', 'People who can sign in'], ['settings', 'Sign-in settings'], ...(canPreview() ? [['preview', 'Preview as']] : []), ['roles', 'What each role can do'], ['scoring', 'Scoring rules'], ['activity', 'Activity']];
   if (!U_TABS.some(([k]) => k === (tab || ''))) tab = '';
   const tabs = `<nav class="subtabs">${U_TABS.map(([k, label]) => `<a href="#users${k ? `/${k}` : ''}"${(tab || '') === k ? ' class="on"' : ''}>${label}</a>`).join('')}</nav>`;
   const head = pageHead('Users &amp; access', 'Who can sign in, and what each person can see and change. Only people listed here can sign in — there is no sign-up.',
@@ -4424,6 +4535,7 @@ async function usersPage(tab) {
         || '<tr><td colspan="4" class="muted">Nothing yet.</td></tr>'}</table></div>`;
     return;
   }
+  if (tab === 'scoring') return scoringTab(head, tabs);
   const r = await api('/api/users');
   deptNames = r.departments.map(d => d.name);
   const roleOpts = sel => Object.entries(r.roles).filter(([k]) => k !== 'admin' || can.admin()).map(([k, v]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(v)}</option>`).join('');
@@ -5026,7 +5138,7 @@ function routeIn() {
   // a manager's team pages, opened by someone who is not a manager (an old link or bookmark): their own start page instead of an error
   if (/^team(\/|$)/.test(h) && ME.role !== 'manager') { location.replace(startPage() || '#'); return Promise.resolve(); }
   if (/^(team\/(scores|figures)|month|figures|todo|manager|scores|thismonth|mine|cycle)(\/|$)/.test(h)) BACK = '#' + h; // where a scorecard's back link returns
-  const m = h.match(/^role\/(\d+)$/), mo = h.match(/^month\/?(\d*)\/?(\d*)$/), c = h.match(/^card\/(\d+)\/(\d+)\/(\d+)$/), d = h.match(/^dept\/(.+)$/), u = h.match(/^users(?:\/(activity|settings|preview|roles))?$/);
+  const m = h.match(/^role\/(\d+)$/), mo = h.match(/^month\/?(\d*)\/?(\d*)$/), c = h.match(/^card\/(\d+)\/(\d+)\/(\d+)$/), d = h.match(/^dept\/(.+)$/), u = h.match(/^users(?:\/(activity|settings|preview|roles|scoring))?$/);
   const mg = h.match(/^manager(?:\/([^/]+))?(?:\/(figures|scores|targets))?(?:\/(\d+))?(?:\/role\/(\d+))?$/), dt = h.match(/^data(?:\/(month))?(?:\/(\d*))?(?:\/(\d*))?$/), sy = !!dt || h === 'systems';
   // a department manager opening another department's link goes to their own
   if (mg && mg[1] && ME.role === 'manager' && !ME.depts.includes(decodeURIComponent(mg[1])) && !(!mg[2] && (ME.jdDepts || []).includes(decodeURIComponent(mg[1])))) { location.replace('#manager'); return Promise.resolve(); }
@@ -5102,5 +5214,5 @@ window.addEventListener('hashchange', async () => {
 });
 window.addEventListener('beforeunload', e => { if (unsaved() || uploading) { e.preventDefault(); e.returnValue = ''; } });
 // who is signed in? (a sign-in screen shows if nobody is)
-api('/api/auth/me').then(r => { ME = r.user; ME.mustChange ? passwordPage(true) : enter(); })
+api('/api/auth/me').then(r => { ME = r.user; if (r.cap) SCORE_CAP = r.cap; ME.mustChange ? passwordPage(true) : enter(); })
   .catch(e => { if (!e.quiet) { document.body.className = 'auth'; $('#view').innerHTML = `<div class="hint bad" style="margin:40px">${esc(e.message)}</div>`; } });
