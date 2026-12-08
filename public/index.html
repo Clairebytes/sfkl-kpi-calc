@@ -9,27 +9,44 @@
 </head>
 <body class="booting"><!-- "booting": nothing shows until the server says who is signed in (then the sign-in page or the app) -->
 <aside class="side">
-  <a class="brand" href="#"><img src="logo.png" alt="Savanna Fibre"><span><b>Savanna Fibre</b><small>KPI &amp; Performance</small></span></a>
+  <a class="brand" href="#"><img src="logo.png" alt="Savanna Fibre"><span><b>Savanna Fibre</b><small>KPI &amp; Performance · v1.1</small></span></a>
+  <!-- the menu in groups that fold open and closed (the group of the page you are on stays open). What each role may open is
+       decided by the server; hr-only items are simply not shown to the others -->
   <nav class="nav" aria-label="Main">
-    <div class="nav-label">Performance</div>
-    <a href="#" data-nav="home"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Overview</a>
-    <a href="#depts" data-nav="depts"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 10h4a1 1 0 0 1 1 1v10"/><path d="M8 8h3M8 12h3M8 16h3M2 21h20"/></svg>Departments &amp; KPIs</a>
-    <a href="#people" data-nav="people" class="hr-only"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/></svg>People</a>
-    <a href="#data" data-nav="data"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>Data &amp; Sources</a>
-    <a href="#month" data-nav="month"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="11" width="3" height="7"/><rect x="10.5" y="6" width="3" height="12"/><rect x="16" y="13" width="3" height="5"/></svg>Monthly Scores</a>
-    <a href="#reports" data-nav="reports"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 17v-3M12 17v-6M15 17v-4"/></svg>Reports</a>
+    <a href="#" data-nav="home"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</a>
+    <div class="nav-group" data-group="setup"><button type="button" class="nav-gh" aria-expanded="true">1 · Set-up</button><div class="nav-items">
+      <a href="#depts" data-nav="depts"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 10h4a1 1 0 0 1 1 1v10"/><path d="M8 8h3M8 12h3M8 16h3M2 21h20"/></svg>Departments &amp; roles</a>
+      <a href="#data" data-nav="data"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>Figure sources</a>
+      <a class="hr-only" href="#people" data-nav="people"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/></svg>Staff &amp; reporting lines</a>
+      <a href="#revisions" data-nav="revisions"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path d="M8.5 15l2 2 4-4"/></svg>KPI revisions</a>
+    </div></div>
+    <div class="nav-group" data-group="before"><button type="button" class="nav-gh" aria-expanded="true">2 · Before the month</button><div class="nav-items">
+      <a href="#cycle/pre" data-nav="cy-pre"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="M15.5 16.5l1.5 1.5 3-3"/></svg>Targets &amp; sources of target</a>
+      <a href="#srcdocs" data-nav="srcdocs"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/><path d="M9 14l2 2 4-4"/></svg>Upload sources of target</a>
+    </div></div>
+    <div class="nav-group" data-group="during"><button type="button" class="nav-gh" aria-expanded="true">3 · During the month</button><div class="nav-items">
+      <a href="#thismonth" data-nav="thismonth"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8.5 15l2 2 4-4"/></svg>This month</a>
+      <a href="#figures" data-nav="figures"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4h16v16z"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>Monthly figures</a>
+      <a href="#cycle/fill" data-nav="cy-fill"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="M15.5 16.5l1.5 1.5 3-3"/></svg>Scorecard filling</a>
+    </div></div>
+    <div class="nav-group" data-group="after"><button type="button" class="nav-gh" aria-expanded="true">4 · After the month</button><div class="nav-items">
+      <a href="#cycle/sign" data-nav="cy-sign"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"/><path d="M15.5 4.5l3 3L9 17H6v-3z"/></svg>HR signatures</a>
+      <a href="#cycle/post" data-nav="cy-post"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="M15.5 16.5l1.5 1.5 3-3"/></svg>Final scorecards</a>
+      <a href="#scores" data-nav="scores"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="11" width="3" height="7"/><rect x="10.5" y="6" width="3" height="12"/><rect x="16" y="13" width="3" height="5"/></svg>Scores</a>
+      <a href="#reports" data-nav="reports"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 17v-3M12 17v-6M15 17v-4"/></svg>Reports</a>
+    </div></div>
+    <div class="nav-group hr-only" data-group="admin"><button type="button" class="nav-gh" aria-expanded="true">Administration</button><div class="nav-items">
+      <a href="#users" data-nav="users"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.3"/></svg>Users &amp; access</a>
+    </div></div>
     <a href="#help" data-nav="help"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.4 2.4 0 1 1 3.4 2.2c-.9.4-1.2.9-1.2 1.8M12 17h.01"/></svg>Help &amp; guide</a>
-    <div class="nav-label hr-only">Administration</div>
-    <a href="#users" data-nav="users" class="hr-only"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.3"/></svg>Users &amp; access</a>
   </nav>
-  <div class="side-tools">
-    <button class="ghost small hr-only" id="scan" title="Read the JD folder again"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-3.9M4 4v4h4M4 13a8 8 0 0 0 14.9 3.9M20 20v-4h-4"/></svg>Refresh JDs</button>
-    <a class="btn ghost small" href="/api/export" title="Every role, KPI and calculation in one Excel file"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Export to Excel</a>
-  </div>
+  <!-- Refresh JDs and Export to Excel now sit on Departments & roles; this hidden button keeps its old shortcut working -->
+  <button class="hr-only" id="scan" hidden title="Read the JD folder again">Refresh JDs</button>
 </aside>
-<header class="mgr-top"><a class="brand" href="#"><img src="logo.png" alt="Savanna Fibre"><span><b>Savanna Fibre</b><small>KPI &amp; Performance</small></span></a>
+<header class="mgr-top"><a class="brand" href="#"><img src="logo.png" alt="Savanna Fibre"><span><b>Savanna Fibre</b><small>KPI &amp; Performance · v1.1</small></span></a>
   <span class="conf" title="Performance data is confidential">Confidential · internal</span>
   <div class="me top" id="meTop"></div></header>
+<aside class="side mside" id="mSide" aria-label="My menu"></aside>
 <main>
   <header class="topbar"><span class="conf" title="Performance data is confidential">Confidential · internal HR performance data</span>
     <span class="tb-right"><span id="tbMonth"></span><span class="me" id="me"></span></span></header>

@@ -19,10 +19,13 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
   a { color: var(--orange-dark); }
-  header { background: var(--side); color: #F1E7DA; padding: 12px 16px; display: flex; align-items: center; gap: 10px; }
+  header { background: var(--side); color: #F1E7DA; padding: 10px 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   header img { width: 34px; height: 34px; border-radius: 50%; }
-  #who { margin-left: auto; font-size: 13px; color: #F1E7DA; text-align: right; } #who a { color: #F4A15A; }
-  header b { color: #F4A15A; display: block; font-size: 16px; line-height: 1.2; } header small { color: #B9A58F; font-size: 12px; }
+  header .brand b { color: #F4A15A; display: block; font-size: 16px; line-height: 1.2; } header .brand small { color: #B9A58F; font-size: 12px; }
+  #who { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 13px; }
+  #who .me { text-align: right; line-height: 1.25; } #who .me small { display: block; color: #B9A58F; font-size: 11.5px; } #who .me b { color: #fff; font-weight: 600; }
+  .hbtn { font: inherit; font-size: 13px; font-weight: 600; color: #F1E7DA; background: transparent; border: 1px solid #5A4535; border-radius: 7px; padding: 6px 12px; text-decoration: none; cursor: pointer; }
+  .hbtn:hover { background: #3A2A1F; color: #fff; }
   main { max-width: 860px; margin: 0 auto; padding: 20px 16px 60px; }
   h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 0; } h3 { font-size: 15px; margin: 0 0 6px; }
   .muted { color: var(--muted); }
@@ -50,6 +53,7 @@
   button:hover { background: var(--orange-dark); }
   button.ghost, .btn.ghost { background: #fff; color: var(--orange-dark); border-color: var(--line-2); } button.ghost:hover, .btn.ghost:hover { background: var(--orange-soft); }
   button.small, .btn.small { padding: 5px 10px; font-size: 13px; }
+  .lock { background: #fff4e5; border: 1px solid #f5c58a; border-radius: 8px; padding: 8px 12px; font-size: 14px; margin: 10px 0; }
   button:disabled, .btn.disabled { opacity: .5; cursor: not-allowed; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
   .st { font-size: 13px; } .st.ok { color: var(--yes-ink); } .st.todo { color: var(--warn-ink); } .st.err { color: var(--no-ink); font-weight: 600; }
@@ -65,14 +69,73 @@
   .pill { display: inline-block; border-radius: 99px; padding: 1px 9px; font-size: 12px; font-weight: 600; }
   .pill.ok { background: var(--yes); color: var(--yes-ink); } .pill.todo { background: var(--warn); color: var(--warn-ink); }
   .done-card { border-color: #CBDDB8; }
+  .back-card { border-color: #E9BFB1; }
+  .pill.bad { background: var(--no); color: var(--no-ink); }
+  .kpi-head .no .pill { text-transform: none; letter-spacing: 0; margin-left: 6px; vertical-align: 1px; }
+  .rev { border-radius: 8px; padding: 9px 12px; margin: 10px 0 4px; font-size: 14px; }
+  .rev.ok { background: var(--yes); color: var(--yes-ink); } .rev.ok .muted { color: var(--yes-ink); opacity: .8; }
+  .rev.bad { background: var(--no); color: var(--no-ink); border: 1px solid #E9BFB1; }
+  .rev.wait { background: var(--warn); color: var(--warn-ink); }
   .closed input, .closed select, .closed textarea { background: var(--head); }
+  .src { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 9px 12px; margin: 0 0 10px; font-size: 14px; display: grid; gap: 4px; }
+  .src.ok { background: var(--yes); border-color: #CBDDB8; } .src.bad { background: var(--no); border-color: #E9BFB1; }
+  .src .pill { margin-left: 6px; }
+  .src-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 4px; } .src-pick select { max-width: 420px; }
   .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--side); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 32px); }
   .toast.show { opacity: 1; } .toast.bad { background: var(--no-ink); }
+  /* ---- 7 Dec 2026 layout: intro with steps and tiles, a KPI jump bar, and each KPI as 1 source → 2 figure → 3 evidence ---- */
+  main { max-width: 900px; }
+  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--orange-dark); }
+  .intro-top { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; align-items: flex-end; }
+  .intro h1 { font-size: 26px; margin: 2px 0 2px; }
+  .tiles { display: flex; gap: 8px; }
+  .tile { background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; min-width: 92px; }
+  .tile b { font-size: 20px; display: block; line-height: 1.1; } .tile b small { font-size: 13px; color: var(--muted); font-weight: 500; } .tile span { font-size: 12px; color: var(--muted); }
+  .tile.ok b { color: var(--yes-ink); }
+  ol.steps { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  ol.steps li { display: flex; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; font-size: 13.5px; line-height: 1.4; }
+  .sn { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--orange); color: #fff; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+  .sn.done { background: var(--yes-ink); } .sn.off { background: #CDBFAE; }
+  .intro .note { font-size: 13.5px; }
+  .jump { position: sticky; top: 0; z-index: 5; background: rgba(247, 242, 234, .96); backdrop-filter: blur(4px); border-bottom: 1px solid var(--line); margin: 0 -16px; padding: 8px 16px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
+  .jump .lbl { color: var(--muted); margin-right: 4px; }
+  .chip { width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; text-decoration: none; border: 1.5px solid var(--line-2); background: #fff; color: var(--ink-2); }
+  .chip:hover { border-color: var(--orange); }
+  .chip.ok { background: var(--yes); border-color: #A9C690; color: var(--yes-ink); } .chip.bad { background: var(--no); border-color: #DB9C88; color: var(--no-ink); }
+  .chip.sent { background: var(--warn); border-color: #E6C57A; color: var(--warn-ink); } .chip.lock { background: var(--head); border-style: dashed; color: var(--muted); }
+  .legend { margin-left: auto; display: flex; gap: 10px; color: var(--muted); flex-wrap: wrap; } .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
+  .kpi { scroll-margin-top: 60px; padding: 0; overflow: hidden; }
+  .kpi > .kpi-head { padding: 14px 18px; background: var(--head); border-bottom: 1px solid var(--line); align-items: center; }
+  .kpi-head .kno { flex: none; width: 34px; height: 34px; border-radius: 9px; background: var(--side); color: #F4A15A; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .kpi-head .kt { flex: 1; min-width: 0; } .kpi-head .kt h2 { font-size: 16.5px; line-height: 1.3; } .kpi-head .kt .pill { margin-top: 3px; }
+  .kpi-head .weight { background: #fff; border: 1px solid var(--line); text-align: center; line-height: 1.1; padding: 5px 12px; border-radius: 9px; }
+  .kpi-head .weight small { display: block; font-size: 10.5px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .kpi-body { padding: 4px 18px 0; }
+  .kpi-body > .rev { margin-top: 12px; }
+  .facts { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; margin: 14px 0 4px; }
+  .facts div { background: #fff; padding: 8px 12px; font-size: 13.5px; } .facts dt, .facts .ft { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; margin-bottom: 2px; }
+  .step { display: grid; grid-template-columns: 24px 1fr; gap: 0 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .facts + .step { border-top: 0; }
+  .step-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 24px; } .step-h b { font-size: 15px; } .step-h .muted { font-size: 13px; }
+  .step-b { grid-column: 2; }
+  .step .measure:first-child { border-top: 0; margin-top: 4px; padding-top: 0; }
+  .src { border: 0; background: none; padding: 0; margin: 6px 0 0; gap: 6px; }
+  .src.ok, .src.bad { background: none; }
+  .src-res { border-radius: 8px; padding: 8px 12px; font-size: 13.5px; } .src-res.ok { background: var(--yes); color: var(--yes-ink); } .src-res.bad { background: var(--no); color: var(--no-ink); } .src-res.warn { background: var(--warn); color: var(--warn-ink); }
+  .jd-says { font-size: 13.5px; background: var(--bg); border-left: 3px solid var(--orange-line); padding: 6px 10px; border-radius: 0 6px 6px 0; }
+  .empty { display: flex; gap: 10px; align-items: flex-start; background: var(--bg); border: 1px dashed var(--line-2); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; }
+  .empty .ic { font-size: 18px; line-height: 1.2; }
+  .lock { margin: 6px 0 4px; }
+  .ev { margin-top: 0; padding-top: 0; border-top: 0; }
+  .kpi-foot { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 18px; margin-top: 4px; background: var(--bg); border-top: 1px solid var(--line); }
+  .kpi-foot .row { margin: 0; }
+  .done-card .kpi-head { background: var(--yes); } .back-card .kpi-head { background: var(--no); }
+  @media (max-width: 720px) { ol.steps { grid-template-columns: 1fr; } .facts { grid-template-columns: 1fr; } .legend { display: none; } #who .me { display: none; } }
   @media (max-width: 560px) { dl { grid-template-columns: 1fr; gap: 0 0; } dt { margin-top: 6px; } input[type=number] { width: 130px; } h1 { font-size: 21px; } }
 </style>
 </head>
 <body>
-<header><img src="/logo.png" alt=""><div><b>Savanna Fibre</b><small>KPI &amp; Performance</small></div><span id="who"></span></header>
+<header><img src="/logo.png" alt=""><div class="brand"><b>Savanna Fibre</b><small>KPI &amp; Performance</small></div><nav id="who" aria-label="Account"></nav></header>
 <main id="main"><div class="card muted">Opening your form…</div></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
@@ -93,11 +156,23 @@ function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.classLi
 async function api(url, opts = {}) {
   const r = await fetch(API + url, { method: opts.method || 'GET', headers: opts.body ? { 'Content-Type': 'application/json' } : {}, body: opts.body ? JSON.stringify(opts.body) : undefined });
   let j = {}; try { j = await r.json(); } catch { j = { error: 'The KPI system did not answer properly. Try again in a minute.' }; }
-  if (!r.ok) { const e = new Error(j.error || 'Something went wrong. Try again.'); e.status = r.status; e.signIn = j.signIn; e.other = j.other; throw e; }
+  if (!r.ok) { const e = new Error(j.error || 'Something went wrong. Try again.'); e.status = r.status; e.signIn = j.signIn; e.other = j.other; e.jd = j.jd; throw e; }
   return j;
 }
 
 const figOf = mid => F.figures.find(f => f.measure_id === mid);
+// the line manager's answer on a KPI: approved (closed to them), sent back (correct and save again), or waiting
+const revOf = kid => (F.reviews || []).find(r => r.kpi_id === kid) || null;
+const shut = k => RO() || revOf(k.id)?.status === 'approved';
+const day = iso => iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+function revBox(k) {
+  const r = revOf(k.id), any = k.measures.some(m => figOf(m.id)?.value != null);
+  if (r && r.status === 'approved') { const ch = r.changes ? JSON.parse(r.changes) : [];
+    return `<div class="rev ok">✓ <b>Approved by ${esc(r.by_name)}</b> on ${esc(day(r.at))}.${ch.length ? `<div>Your manager changed ${ch.length === 1 ? 'the figure' : 'some figures'}: ${ch.map(c => `${k.measures.length > 1 ? `${esc(c.name)}: ` : ''}<s>${esc(c.from ?? '—')}</s> → <b>${esc(c.to)}</b>`).join('; ')}</div>` : ''}${r.note ? `<div>Comment: “${esc(r.note)}”</div>` : ''}<div class="muted">It counts on your scorecard and can't be changed now. If something is wrong, ask your manager to send it back.</div></div>`; }
+  if (r && r.status === 'rejected') return `<div class="rev bad">✕ <b>Sent back by ${esc(r.by_name)}</b> on ${esc(day(r.at))}: “${esc(r.note || '')}”<div>Correct it below and click <b>Save &amp; send</b> — it goes back to your manager.</div></div>`;
+  if (any) return `<div class="rev wait">⏳ <b>Sent to your manager</b> — waiting for them to approve it. You can still change it until they do.</div>`;
+  return '';
+}
 const filesOf = kid => F.files.filter(f => f.kpi_id === kid);
 const kpiFilled = k => k.measures.length && k.measures.every(m => figOf(m.id)?.value != null);
 
@@ -113,7 +188,7 @@ function calcLine(m, box) {
 }
 
 function measureHtml(k, m, i) {
-  const f = figOf(m.id) || {}, dis = RO() ? ' disabled' : '';
+  const f = figOf(m.id) || {}, dis = shut(k) || k.locked ? ' disabled' : '';
   const lbl = (t, d) => esc(t || d);
   let boxes;
   if (twoBoxes(m)) boxes = `<label class="f">${lbl(m.numerator, 'Count')}<input type="number" step="any" inputmode="decimal" data-f="numerator" value="${n1(f.numerator)}"${dis}></label>
@@ -126,7 +201,7 @@ function measureHtml(k, m, i) {
 
 // changing the KPI's wording: saved straight into their JD (the weight is never changed, so the JD still adds up to 100%)
 function wordingForm(k) {
-  if (RO()) return '';
+  if (RO() || !F.wording) return '';
   if (F.sharedWith) return `<p class="muted" style="font-size:13px;margin:12px 0 0">Your role's JD is shared with ${F.sharedWith} colleague${F.sharedWith === 1 ? '' : 's'}, so its wording can only be changed by HR.</p>`;
   return `<details class="sug"><summary>✎ Change the wording of this KPI</summary>
     <div class="sug-body" data-word="${k.id}">
@@ -138,23 +213,61 @@ function wordingForm(k) {
     </div></details>`;
 }
 
+// where each KPI has got, for its pill and its chip in the jump bar
+const STATE = { ok: '✓ Approved', bad: '✕ Sent back', sent: '⏳ With your manager', lock: '🔒 Source of target needed', todo: 'To fill in' };
+const stateOf = k => { const r = revOf(k.id)?.status; return r === 'approved' ? 'ok' : r === 'rejected' ? 'bad' : k.measures.some(m => figOf(m.id)?.value != null) ? 'sent' : k.locked ? 'lock' : 'todo'; };
+const PILL = { ok: 'ok', bad: 'bad', sent: 'todo', lock: 'todo', todo: 'todo' };
+
+// step 1 of each KPI: the source of its target — the person picks the document (uploaded once by their manager or HR, their
+// department's or company-wide); the system reads the section from the JD and checks the target is written there.
+// Once checked, only the manager or HR changes it.
+const SRC_WORD = { ok: ['ok', '✓ Checked'], info: ['todo', 'Set by the JD'], warn: ['todo', 'To look at'], bad: ['bad', '✕ Not found'], none: ['todo', 'Not picked yet'] };
+function srcStep(k) {
+  const s = k.src; if (!s) return '';
+  const head = (done, pill, extra = '') => `<span class="sn${done ? ' done' : ''}">${done ? '✓' : '1'}</span><div class="step-h"><b>Source of the target</b>${pill}${extra}</div>`;
+  if (s.monthly) return `<div class="step">${head(s.ok, s.ok ? ' <span class="pill ok">✓ In</span>' : ' <span class="pill todo">Waiting for your manager</span>')}
+    <div class="step-b src">${s.ok ? '<div class="src-res ok">This month\'s target sheet is in.</div>' : '<div class="muted" style="font-size:13.5px">This target is set each month. Your manager attaches the month\'s target sheet — nothing for you to do here.</div>'}</div></div>`;
+  const [cls, word] = SRC_WORD[s.level] || SRC_WORD.none, docs = F.docs || [], ok = s.level === 'ok';
+  const name = d => `${d.title}${d.version && !d.title.toLowerCase().includes(`v${d.version}`) ? ` v${d.version}` : ''}${d.ref && !d.title.includes(d.ref) ? ` (${d.ref})` : ''}`;
+  // only their department's documents and company-wide ones (the server sends no others)
+  const groups = [[F.dept, docs.filter(d => F.dept && d.dept === F.dept)], ['Company-wide', docs.filter(d => !d.dept)]].filter(g => g[1].length);
+  const jd = s.jd && !ok ? `<div class="jd-says">Your JD says the target comes from: <b>${esc(s.jd)}</b></div>` : '';
+  const res = s.text && s.level !== 'none' ? `<div class="src-res ${ok ? 'ok' : s.level === 'bad' ? 'bad' : 'warn'}">${esc(s.text)}${ok ? '<div style="font-size:12.5px;opacity:.85">If it is wrong, ask your manager or HR to change it.</div>' : ''}</div>` : '';
+  let pick = '';
+  if (s.canPick && !docs.length) pick = `<div class="empty"><span class="ic" aria-hidden="true">📄</span><div><b>No document uploaded for ${esc(F.dept || 'your department')} yet.</b><br>
+      Your manager uploads it once on <b>Upload sources of target</b> in the KPI system. Then pick it here.</div></div>`;
+  else if (s.canPick) pick = `<div class="src-pick" data-src="${k.id}">
+      <label class="f">Which document does the target come from?<select data-s="doc"><option value="">— Pick the document —</option>
+        ${groups.map(([g, ds]) => `<optgroup label="${esc(g)}">${ds.map(d => `<option value="${d.id}"${s.pick?.doc === d.id ? ' selected' : ''}>${esc(name(d))}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <button data-spick>Check it</button></div>
+      <div class="muted" style="font-size:12.5px">The system reads the section from your JD and checks the target is written there. This is the same for everyone in your role. Not in the list? Ask your manager to upload it.</div>`;
+  return `<div class="step">${head(ok, ` <span class="pill ${cls}">${word}</span>`)}<div class="step-b src">${jd}${res}${pick}</div></div>`;
+}
 function kpiHtml(k) {
-  const fs = filesOf(k.id), first =figOf(k.measures[0]?.id) || {}, saved = k.measures.map(m => figOf(m.id)?.updated_at).filter(Boolean).sort().pop();
-  const dis = RO() ? ' disabled' : '';
-  return `<section class="card kpi${kpiFilled(k) && fs.length ? ' done-card' : ''}" data-k="${k.id}" id="kpi-${k.id}">
-    <div class="kpi-head"><div><div class="no">KPI ${k.no}</div><h2>${esc(k.name)}</h2></div>${k.weight != null ? `<span class="weight">Weight ${n1(k.weight)}%</span>` : ''}</div>
-    <dl>${k.target ? `<dt>Target</dt><dd>${esc(k.target)}</dd>` : ''}${k.measurement ? `<dt>How it is measured</dt><dd>${esc(k.measurement)}</dd>` : ''}${k.evidence ? `<dt>Evidence</dt><dd>${esc(k.evidence)}</dd>` : ''}</dl>
-    ${k.measures.length ? k.measures.map((m, i) => measureHtml(k, m, i)).join('') : '<p class="muted">This KPI has no figure to fill in yet.</p>'}
-    <label class="f" style="margin-top:10px">Comment <span class="muted">(optional — anything your manager should know about this figure)</span><textarea data-f="note"${dis}>${esc(first.note || '')}</textarea></label>
-    ${RO() ? '' : `<div class="row"><button data-save>Save KPI ${k.no}</button><span class="st" data-st>${saved ? `<span class="ok">✓ Saved ${esc(when(saved))}</span>` : '<span class="todo">Not filled in yet</span>'}</span></div>`}
-    <div class="ev"><b style="font-size:14px">Documents for this KPI</b> <span class="muted" style="font-size:13px">— the report or sheet your figure comes from</span>
-      <ul class="files">${fs.map(f => `<li><span class="ext">${esc((f.file_name.match(/\.([a-z0-9]+)$/i) || [, 'file'])[1])}</span>
+  const fs = filesOf(k.id), first = figOf(k.measures[0]?.id) || {}, saved = k.measures.map(m => figOf(m.id)?.updated_at).filter(Boolean).sort().pop();
+  const dis = shut(k) ? ' disabled' : '', r = revOf(k.id), st = stateOf(k), filled = kpiFilled(k);
+  const lockWhy = k.src?.canPick ? 'Pick the document in step 1 first.' : k.src?.monthly ? 'Your manager attaches this month\'s target sheet first.' : 'Your manager or HR gives the source of the target first.';
+  return `<section class="card kpi${r?.status === 'approved' ? ' done-card' : r?.status === 'rejected' ? ' back-card' : ''}" data-k="${k.id}" id="kpi-${k.id}">
+    <div class="kpi-head"><span class="kno">${k.no}</span><div class="kt"><h2>${esc(k.name)}</h2><span class="pill ${PILL[st]}">${STATE[st]}</span></div>
+      ${k.weight != null ? `<span class="weight">${n1(k.weight)}%<small>weight</small></span>` : ''}</div>
+    <div class="kpi-body">
+    ${revBox(k)}
+    <div class="facts">${k.target ? `<div><div class="ft">Target</div>${esc(k.target)}</div>` : ''}${k.measurement ? `<div><div class="ft">How it is measured</div>${esc(k.measurement)}</div>` : ''}${k.evidence ? `<div><div class="ft">Evidence</div>${esc(k.evidence)}</div>` : ''}</div>
+    ${srcStep(k)}
+    <div class="step"><span class="sn${filled ? ' done' : k.locked ? ' off' : ''}">${filled ? '✓' : '2'}</span><div class="step-h"><b>Your figure</b>${k.locked ? ' <span class="pill todo">🔒 Opens after step 1</span>' : ''}</div>
+      <div class="step-b">${k.locked ? `<p class="lock">🔒 ${lockWhy} You can still write a comment.</p>` : ''}
+      ${k.measures.length ? k.measures.map((m, i) => measureHtml(k, m, i)).join('') : '<p class="muted">This KPI has no figure to fill in yet.</p>'}
+      <label class="f" style="margin-top:12px">Comment <span class="muted">(optional — anything your manager should know about this figure)</span><textarea data-f="note"${dis}>${esc(first.note || '')}</textarea></label></div></div>
+    <div class="step"><span class="sn${fs.length ? ' done' : ''}">${fs.length ? '✓' : '3'}</span><div class="step-h"><b>Evidence</b><span class="muted">the report or sheet your figure comes from</span></div>
+      <div class="step-b ev"><ul class="files">${fs.map(f => `<li><span class="ext">${esc((f.file_name.match(/\.([a-z0-9]+)$/i) || [, 'file'])[1])}</span>
         <a href="${API}/evidence/${f.id}/file" target="_blank" rel="noopener">${esc(f.file_name)}</a><span class="muted">${(f.size / 1048576).toFixed(1)} MB</span>
-        ${RO() ? '' : `<button class="ghost small" data-fdel="${f.id}">Remove</button>`}</li>`).join('') || '<li class="muted">No document attached yet.</li>'}</ul>
-      ${RO() ? '' : `<label class="btn ghost small" style="margin-top:6px">📎 Attach a document<input type="file" data-file multiple hidden accept=".pdf,.xlsx,.xlsm,.xls,.csv,.docx,.doc,.pptx,.ppt,.txt,.msg,.eml,.jpg,.jpeg,.png,.gif,.webp,.heic,.zip"></label>
+        ${shut(k) ? '' : `<button class="ghost small" data-fdel="${f.id}">Remove</button>`}</li>`).join('') || '<li class="muted">No document attached yet.</li>'}</ul>
+      ${shut(k) ? '' : `<label class="btn ghost small" style="margin-top:6px">📎 Attach a document<input type="file" data-file multiple hidden accept=".pdf,.xlsx,.xlsm,.xls,.csv,.docx,.doc,.pptx,.ppt,.txt,.msg,.eml,.jpg,.jpeg,.png,.gif,.webp,.heic,.zip"></label>
         <span class="muted" style="font-size:12.5px">PDF, Excel, Word, PowerPoint, email, photo or .zip — up to ${F.maxMb} MB each</span>`}
-      <div class="up" data-up hidden></div></div>
+      <div class="up" data-up hidden></div></div></div>
     ${wordingForm(k)}
+    </div>
+    ${shut(k) ? '' : `<div class="kpi-foot"><button data-save>Save &amp; send KPI ${k.no} to my manager</button><span class="st" data-st>${saved ? `<span class="ok">✓ Saved ${esc(when(saved))}</span>` : '<span class="todo">Not sent yet</span>'}</span></div>`}
   </section>`;
 }
 
@@ -164,21 +277,26 @@ function draw() {
   for (const id of dirty) document.querySelectorAll(`[data-k="${id}"] [data-f]`).forEach((el, i) => { (keep[id] ||= [])[i] = el.value; });
   const filled = F.kpis.filter(kpiFilled).length, withDocs = F.kpis.filter(k => filesOf(k.id).length).length;
   $('#main').className = RO() ? 'closed' : '';
-  $('#who').innerHTML = `Signed in as <b>${esc(F.signedInAs)}</b> · <a href="#" id="out">Sign out</a>`;
+  $('#who').innerHTML = `<a class="hbtn" href="/#mine/figures">← KPI system</a><span class="me"><small>Signed in as</small><b>${esc(F.signedInAs)}</b></span><button class="hbtn" id="out">Sign out</button>`;
+  const rc = s => F.kpis.filter(k => revOf(k.id)?.status === s).length, back = rc('rejected'), n = F.kpis.length;
   $('#out').onclick = e => { e.preventDefault(); signOut(); };
+  const tile = (v, w, cls = '') => `<div class="tile ${cls}"><b>${v} <small>/ ${n}</small></b><span>${w}</span></div>`;
   $('#main').innerHTML = `
     <section class="card intro">
-      <h1>Your KPI figures for ${esc(F.period)}</h1>
-      <div class="muted">${esc(F.name)}${F.role ? ` · ${esc(F.role)}` : ''}${F.dept ? ` · ${esc(F.dept)}` : ''}</div>
+      <div class="intro-top"><div><div class="eyebrow">My figures &amp; evidence</div><h1>${esc(F.period)}</h1>
+        <div class="muted">${esc(F.name)}${F.role ? ` · ${esc(F.role)}` : ''}${F.dept ? ` · ${esc(F.dept)}` : ''}</div></div>
+        <div class="tiles">${tile(filled, 'filled in')}${tile(withDocs, 'with evidence')}${tile(rc('approved'), 'approved', rc('approved') ? 'ok' : '')}</div></div>
       ${F.viewOnly ? `<div class="note">You are looking at ${esc(F.name)}'s form as HR. Only ${esc(F.name.split(' ')[0])} can fill it in, signed in with their own account.</div>` : ''}
       ${F.closed ? `<div class="note bad">${esc(F.period)} is closed, so this form can only be read now.</div>` : F.viewOnly ? '' : `
-      <ol><li>For each KPI below, type your figure and attach the document it comes from.</li>
-        <li>Click <b>Save</b> on each KPI. You can come back to this link and change anything until ${esc(F.period)} is closed.</li>
-        ${F.sharedWith ? '' : '<li>If a KPI\'s wording, target or how it is measured is not right, open <b>Change the wording</b> under it. Your change is saved in your JD.</li>'}</ol>
-      <div class="note">These are your own figures. Your line manager checks them and enters the final ones in the KPI system, so this form does not change your score by itself.</div>`}
-      <div class="progress"><span><b>${filled}</b> of ${F.kpis.length} KPIs filled in</span><span><b>${withDocs}</b> of ${F.kpis.length} with a document</span></div>
+      <ol class="steps"><li><span class="sn">1</span><div><b>Fill in each KPI</b> — pick where the target comes from, type your figure and attach the evidence. Any time in ${esc(F.period)}.</div></li>
+        <li><span class="sn">2</span><div><b>Save &amp; send</b> each KPI to your line manager. You can still change it until they answer.</div></li>
+        <li><span class="sn">3</span><div>Your manager <b>approves</b> it (and may correct the figure) or <b>sends it back</b> with a reason to correct.</div></li></ol>
+      <div class="note">A figure counts on your scorecard only once your manager has approved it.</div>`}
+      ${back && !F.viewOnly ? `<div class="note bad">✕ Your manager sent back ${back === 1 ? '1 KPI' : `${back} KPIs`} to correct — see the red ${back === 1 ? 'card' : 'cards'} below.</div>` : ''}
       <div class="bar"><span style="width:${F.kpis.length ? Math.round(100 * filled / F.kpis.length) : 0}%"></span></div>
     </section>
+    ${n ? `<nav class="jump" aria-label="Jump to a KPI"><span class="lbl">Jump to KPI</span>${F.kpis.map(k => { const st = stateOf(k); return `<a class="chip ${st}" href="#kpi-${k.id}" title="KPI ${k.no}: ${esc(k.name)} — ${STATE[st]}">${k.no}</a>`; }).join('')}
+      <span class="legend"><span><i style="background:#fff;border:1px solid var(--line-2)"></i>To fill in</span><span><i style="background:var(--warn)"></i>With your manager</span><span><i style="background:var(--yes)"></i>Approved</span><span><i style="background:var(--no)"></i>Sent back</span></span></nav>` : ''}
     ${F.kpis.map(kpiHtml).join('') || '<div class="card muted">Your role has no KPIs yet.</div>'}
     <p class="muted" style="font-size:13px">This form opens only for you, signed in with your own KPI account. Everything you save is recorded under your name.</p>`;
   // put back what was typed, and show each worked-out figure
@@ -201,6 +319,15 @@ function bind() {
     sec.querySelectorAll('[data-f]').forEach(el => el.addEventListener('input', () => { markDirty(id); k.measures.forEach(m => showCalc(k, m)); }));
     const save = sec.querySelector('[data-save]');
     if (save) save.onclick = () => saveKpi(k, sec, save);
+    const sp = sec.querySelector('[data-spick]');
+    if (sp) sp.onclick = async () => {
+      const box = sec.querySelector('[data-src]'), doc = box.querySelector('[data-s="doc"]').value;
+      if (!doc) { toast('Pick the document first.', true); return; }
+      sp.disabled = true; sp.textContent = 'Checking…';
+      try { const r = await api('/source', { method: 'PUT', body: { kpi: k.id, doc: +doc } });
+        toast(r.level === 'ok' ? `✓ KPI ${k.no}: the target is in that document` : `KPI ${k.no}: ${r.text}`, r.level !== 'ok'); await reload(); }
+      catch (e) { toast(e.message, true); sp.disabled = false; sp.textContent = 'Check it'; }
+    };
     const file = sec.querySelector('[data-file]');
     if (file) file.onchange = () => { const list = [...file.files]; file.value = ''; upload(k, sec, list); };
     sec.querySelectorAll('[data-fdel]').forEach(b => b.onclick = async () => {
@@ -265,10 +392,12 @@ reload().catch(e => {
       <p class="muted" style="font-size:13px">After signing in you come straight back to this form.</p></section>`;
     $('#go').onclick = toSignIn;
   } else if (e.other) {
-    $('#main').innerHTML = `<section class="card intro"><h1>This is not your form</h1><p>${esc(e.message)}</p>
-      <div class="row"><button id="go">Sign out and sign in as myself</button></div></section>`;
+    // someone opened another person's link (an old link, or one passed on): their own form is one click away
+    $('#main').innerHTML = `<section class="card intro"><h1>This is not your form</h1><p>${esc(e.message.replace(/: sign out, then sign in with your own account\.?$/, '.'))}</p>
+      <p class="muted">Each person's form opens only for them. Your own figures are under <b>My figures &amp; evidence</b> in the KPI system.</p>
+      <div class="row"><a class="btn" href="/#mine/figures">Open my own figures</a><button class="ghost" id="go">Sign out and sign in as someone else</button></div></section>`;
     $('#go').onclick = signOut;
-  } else $('#main').innerHTML = `<div class="card"><h1>This form can't be opened</h1><p>${esc(e.message)}</p></div>`;
+  } else $('#main').innerHTML = `<div class="card"><h1>This form can't be opened</h1><p>${esc(e.message)}</p>${e.jd ? '<div class="row"><a class="btn" href="/">Open the KPI system</a></div>' : ''}</div>`;
 });
 </script>
 </body>

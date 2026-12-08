@@ -1330,7 +1330,7 @@ h3.follow-h:first-child { margin-top: 4px; }
 .help-item { display: flex; gap: 12px; align-items: flex-start; }
 .help-item .help-ic { flex: 0 0 auto; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; background: rgba(227, 108, 10, .12); color: var(--orange); }
 .help-item .help-ic .ico { width: 18px; height: 18px; }
-.help-item b { display: block; margin-bottom: 2px; }
+.help-item > div > b { display: block; margin-bottom: 2px; } .help-item p b { display: inline; color: var(--ink); }
 .help-item p { margin: 0; font-size: 13px; line-height: 1.45; }
 
 /* Help button in the top bar: solid orange so everyone can find the guide */
@@ -1402,3 +1402,429 @@ table.depts.with-avg .rep-btns { display: grid; gap: 6px; justify-items: end; }
 table.depts.with-avg .rep-btns .btn { white-space: nowrap; }
 .rep-dept .role-h .rep-zip, .rep-dh .rep-zip { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; }
 .rep-dh { display: flex; align-items: center; gap: 12px; }
+
+/* ---------- Scorecards: 1. pre-scorecard, 2. scorecard filling, 3. post-scorecard; review comments on the scorecard ---------- */
+.cy-lead { margin: 6px 0 10px; max-width: 980px; }
+.cy-q input { min-width: 220px; }
+.cy-table td { vertical-align: top; }
+.cy-table .bar { max-width: 120px; margin: 2px 0 2px; }
+tr.cy-row { cursor: pointer; }
+tr.cy-row:hover td, tr.cy-row.open td { background: var(--head); }
+tr.cy-row:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
+.cy-tw { display: inline-block; width: 1em; color: var(--muted); }
+tr.cy-detail > td { background: var(--bg); padding: 12px 14px 16px; }
+table.cy-figs { font-size: 13px; } table.cy-figs td { vertical-align: top; }
+table.cy-figs .ev-none { color: var(--no-ink); font-weight: 700; font-size: 12.5px; }
+.cy-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.cy-note { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 12px; font-size: 13px; }
+.cy-text, .sc-text { white-space: pre-wrap; margin: 4px 0; }
+.cy-evnames { max-width: 260px; overflow-wrap: anywhere; }
+.cy-zips { gap: 8px; flex-wrap: wrap; margin: 8px 0 4px; }
+.cy-jd { margin: -2px 0 8px; }
+table.cy-pre { font-size: 13px; } table.cy-pre td { vertical-align: top; } table.cy-pre td:nth-child(5) { min-width: 210px; }
+.cy-b + .cy-b, .cy-m + .cy-m { margin-top: 6px; }
+form.cy-basis input { width: 100%; min-width: 220px; margin-bottom: 6px; }
+.sc-ch { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; margin: 20px 0 6px; color: var(--ink-2); }
+.sc-form { border: 1px solid var(--line-2); border-left: 4px solid var(--orange); border-radius: var(--r-sm); background: var(--card); padding: 12px 14px; margin: 10px 0 14px; display: grid; gap: 10px; }
+.sc-form-h { font-weight: 700; }
+.sc-field { display: grid; gap: 3px; } .sc-field textarea { width: 100%; resize: vertical; font: inherit; }
+.sc-rec { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.sc-rec legend { padding: 0 4px; } .sc-rec label { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+@media (max-width: 760px) { .cy-notes { grid-template-columns: 1fr; } }
+@media print { .scorecard .sc-box { break-inside: avoid; } }
+/* Scorecards: evidence files shown as on the monthly figures page */
+.cy-ev ul.ev-list, .cy-roleev ul.ev-list { margin: 0; padding: 0; list-style: none; display: grid; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); }
+.cy-ev .ev-list li, .cy-roleev .ev-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 9px; border-top: 1px solid var(--line); }
+.cy-ev .ev-list li:first-child, .cy-roleev .ev-list li:first-child { border-top: 0; }
+.cy-ev { min-width: 240px; }
+.cy-roleev { background: var(--head); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 9px 12px; margin: 0 0 10px; display: grid; gap: 8px; }
+.cy-roleev-k { display: grid; gap: 4px; }
+/* Scorecards → 2. Scorecard filling: each role KPI by KPI (figures, then that KPI's evidence), as on the monthly figures page */
+details.cy-kpis { margin: 12px 0 4px; }
+details.cy-kpis > summary { cursor: pointer; font-weight: 700; padding: 6px 0 10px; color: var(--ink-2); }
+details.cy-kpis .todo-k { box-shadow: none; }
+table.cy-fig td { vertical-align: top; }
+
+/* ---------- Menu in groups (Monthly performance, Scorecards, KPI & JD management, People, Reports, Administration) ---------- */
+.nav-group { display: grid; gap: 2px; margin-top: 6px; }
+.nav-gh { display: flex; align-items: center; justify-content: space-between; width: 100%; background: none !important; border: 0 !important; box-shadow: none !important;
+  min-height: 0 !important; padding: 10px 12px 4px !important; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--side-dim) !important; cursor: pointer; text-align: left; }
+.nav-gh::after { content: "▾"; font-size: 11px; transition: transform .15s; }
+.nav-group.closed .nav-gh::after { transform: rotate(-90deg); }
+.nav-gh:hover { color: #fff !important; }
+.nav-gh:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
+.nav-group.closed .nav-items { display: none; }
+.nav-items { display: grid; gap: 2px; }
+nav.nav > a[data-nav="home"] { margin-bottom: 2px; }
+nav.nav > a[data-nav="help"] { margin-top: 10px; }
+@media (max-width: 900px) {
+  .nav-group, .nav-items { display: contents !important; }
+  .nav-gh { display: none !important; }
+}
+
+/* ---------- Monthly performance: the month's 7 steps (This month, Dashboard) ---------- */
+ol.track { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; counter-reset: none; }
+.tk { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--line-2); border-radius: var(--r-sm); padding: 10px 10px 12px; font-size: 12.5px; }
+.tk > div { display: grid; gap: 3px; min-width: 0; } .tk b { font-size: 13px; line-height: 1.3; } .tk a { font-weight: 600; font-size: 12.5px; }
+.tk-n { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 700; font-size: 12px; background: var(--head); color: var(--ink-2); }
+.tk-who { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.tk.done { border-top-color: var(--green); } .tk.done .tk-n { background: var(--yes); color: var(--yes-ink); }
+.tk.now { border-top-color: var(--orange); box-shadow: 0 0 0 2px var(--orange-soft); } .tk.now .tk-n { background: var(--orange); color: #fff; }
+.tk.opt, .tk.skip { opacity: .8; } .tk.skip { background: var(--bg); }
+@media (max-width: 1400px) { ol.track { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760px) { ol.track { grid-template-columns: 1fr; } }
+table.month-depts td { vertical-align: middle; } table.month-depts .bar { max-width: 140px; margin-top: 3px; }
+.quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+table.sys-log { font-size: 13px; } table.sys-log caption { text-align: left; padding: 8px 10px; }
+/* Scorecards: the three stages of one process */
+.cy-stages { align-items: center; }
+.cy-stages .ftab { display: inline-flex; align-items: baseline; gap: 6px; }
+.cy-st { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.cy-stages .ftab[aria-current] .cy-st { color: var(--orange-dark); }
+.cy-arrow { color: var(--muted-2); padding: 0 2px; }
+.side .nav-gh { display: flex !important; justify-content: space-between !important; align-items: center; gap: 6px; text-align: left !important; white-space: nowrap; font-size: 10px; letter-spacing: .06em; width: 100%; box-sizing: border-box; overflow: hidden; }
+.nav-group, .nav-items { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+
+/* ---------- Target documents (step 1 of each KPI) and the 1 → 2 → 3 order on the monthly figures page ---------- */
+.step-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--orange); color: #fff; font-size: 12px; font-weight: 700; flex: none; }
+.step-h { display: flex; align-items: center; gap: 8px; margin: var(--s3) 0 4px; }
+.tdoc { margin-top: var(--s3); }
+.tdoc.has { border-style: solid; border-color: var(--green); background: var(--yes); }
+.tdoc .ev-add { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.lock-note { color: var(--warn-ink); font-size: 13px; font-weight: 600; }
+.todo-k.k-locked .k-figs { opacity: .55; }
+.todo-k.k-locked .k-figs input { cursor: not-allowed; }
+button.kdot.target, .kdot-key.target { background: var(--no); color: var(--no-ink); border-color: var(--danger); }
+.cy-tdoc { font-size: 13px; }
+.cy-tdoc a { font-weight: 600; }
+
+/* ---------- What each rating level means (scorecards) ---------- */
+table.sc-scale td[title] { cursor: help; }
+.rate[title] { cursor: help; }
+.sc-mean { margin-top: 4px; }
+details.sc-levels { margin: -6px 0 14px; }
+details.sc-levels > summary { cursor: pointer; color: var(--orange-dark); font-weight: 600; font-size: 13px; }
+table.sc-matrix { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+table.sc-matrix th, table.sc-matrix td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+table.sc-matrix td:first-child { white-space: nowrap; }
+table.sc-matrix tr.on td { background: var(--orange-soft); outline: 2px solid var(--ink); outline-offset: -2px; }
+.sc-levels-print { margin: 0 0 12px; font-size: 11px; }
+.sc-levels-print table.sc-matrix { font-size: 10px; }
+.sc-call { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media print { table.sc-matrix tr.on td { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .sc-levels-print { break-inside: avoid; } }
+
+/* ---------- Dashboard: where the month is now (the 8 steps themselves are on This month) ---------- */
+.month-now { display: grid; grid-template-columns: auto 1fr auto; gap: 10px 20px; align-items: center; margin-bottom: 18px; }
+.mn-dots { display: flex; gap: 4px; }
+.mn-dots .nd { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; font-weight: 700; background: var(--plain); color: var(--muted); border: 1px solid var(--line-2); }
+.mn-dots .nd.done { background: var(--yes); color: var(--yes-ink); border-color: var(--green); }
+.mn-dots .nd.now { background: var(--orange); color: #fff; border-color: var(--orange); }
+.mn-dots .nd.skip { opacity: .4; }
+.mn-body { display: grid; gap: 2px; } .mn-body b { font-size: 15px; }
+.mn-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 900px) { .month-now { grid-template-columns: 1fr; } }
+
+/* ---------- Monthly figures: one card per department (target documents → figures → evidence) ---------- */
+.fig-depts { display: grid; gap: 10px; }
+a.fig-dept { display: grid; grid-template-columns: minmax(160px, 1fr) 3fr auto; gap: 10px 20px; align-items: center; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: inherit; text-decoration: none; }
+a.fig-dept:hover { border-color: var(--orange); background: var(--row-hover, var(--card)); }
+a.fig-dept.done { opacity: .8; }
+.fd-name { display: grid; } .fd-name b { font-size: 15px; }
+.fd-steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; font-size: 13px; }
+.fd-sub { display: block; margin-top: 3px; font-size: 11.5px; }
+.fd-steps i { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--orange); color: #fff; font-size: 11px; font-style: normal; font-weight: 700; margin-right: 4px; }
+.fd-next { display: flex; gap: 10px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 900px) { a.fig-dept { grid-template-columns: 1fr; } .fd-steps { grid-auto-flow: row; } .fd-next { justify-content: flex-start; } }
+
+/* ---------- Scorecards: where this stage sits (the stages are in the menu) ---------- */
+.cy-where { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: -6px 0 14px; font-size: 13px; }
+
+/* dashboard: one quiet line when the KPI & JD set-up has nothing outstanding */
+.setup-ok { margin: var(--s3) 0; padding: var(--s3) var(--s4); border: 1px solid var(--line, #e7dfd3); border-radius: 10px; background: var(--ok-bg, #eef6ee); }
+.setup-ok a { margin-left: 6px; white-space: nowrap; }
+
+/* the sidebar menu scrolls on its own when it is taller than the window (the logo stays at the top); a slim scroll bar in the sidebar's colours */
+@media (min-width: 901px) {
+  .side nav.nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; margin-right: -6px; padding-right: 6px;
+    scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; }
+  .side nav.nav::-webkit-scrollbar { width: 8px; }
+  .side nav.nav::-webkit-scrollbar-track { background: transparent; }
+  .side nav.nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .22); border-radius: 8px; }
+  .side nav.nav::-webkit-scrollbar-thumb:hover { background: var(--side-indicator, #E36C0A); }
+  .side .brand, .side-tools { flex: none; }
+}
+
+/* ---------- Source of target, checked against the source documents (srcCheck in app.js, lib/srcdocs.js) ---------- */
+.src-check { margin-top: 6px; line-height: 1.45; }
+.src-check .src-t { font-size: 13px; }
+.src-check.lvl-bad .src-t { color: var(--no-ink); }
+.src-check.lvl-warn .src-t { color: var(--warn-ink); }
+.src-more { margin-top: 4px; }
+.src-more > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.src-cites { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.src-c { border-left: 3px solid var(--line-2); padding: 6px 10px; background: var(--row-alt); border-radius: 0 var(--r-sm) var(--r-sm) 0; font-size: 13px; }
+.src-c.ok { border-left-color: var(--green); }
+.src-c.warn { border-left-color: var(--amber); }
+.src-c.bad { border-left-color: var(--danger); }
+.src-secs { margin: 4px 0 0; padding-left: 4px; list-style: none; }
+.src-secs li { margin: 2px 0; }
+.src-secs li.bad { color: var(--no-ink); }
+.src-ex > summary { cursor: pointer; font-size: 12px; color: var(--muted); display: inline; }
+.src-ex > div { font-size: 12px; color: var(--ink-2); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 8px; margin-top: 4px; max-height: 160px; overflow: auto; }
+.src-ask { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.src-ask .src-pg { font-size: 12.5px; color: var(--muted); }
+.src-ask .src-pg input { width: 4.5em; padding: 2px 6px; }
+.src-note, .src-jd { font-size: 12.5px; margin-top: 4px; }
+.cy-src { min-width: 280px; max-width: 460px; }
+.cy-jdsrc { font-size: 12.5px; color: var(--ink-2); }
+/* the JD against HR's JD template (jdTemplateLine) */
+.jd-tpl { margin: 6px 0 10px; font-size: 13px; }
+.jd-tpl > summary { cursor: pointer; list-style: none; }
+.jd-tpl > summary::-webkit-details-marker { display: none; }
+.jd-tpl[open] { background: var(--row-alt); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; }
+.jd-g { margin-top: 8px; }
+.jd-g ul { margin: 2px 0 0; padding-left: 4px; list-style: none; }
+.jd-g li.bad { color: var(--no-ink); }
+.jd-g li.warn { color: var(--warn-ink); }
+/* Source documents page */
+.sd-t td { vertical-align: top; }
+.sd-kpis { margin: 4px 0 0; padding-left: 16px; font-size: 12.5px; }
+.sd-kpis li { margin: 2px 0; }
+.sd-edit form { align-items: end; flex-wrap: wrap; }
+.row.end { justify-content: flex-end; margin-top: 4px; }
+.cy-up { margin-top: 6px; }
+.cy-up.busy { opacity: .6; pointer-events: none; }
+.todo-k.flash { box-shadow: 0 0 0 3px var(--orange); transition: box-shadow .3s; }
+
+/* Source of target comes first: a scorecard (or a role on Scorecard filling) that can't be filled in yet */
+.sc-lock { background: var(--no); border: 1px solid #E9BFB1; border-left: 4px solid #B5482E; border-radius: var(--r-sm); padding: 12px 14px; margin: var(--s3) 0; display: grid; gap: 6px; line-height: 1.5; }
+.sc-lock > b { font-size: 14px; }
+.sc-lock .pill { margin: 2px 2px 0 0; }
+.sc-lock .btn { justify-self: start; }
+.sc-lock.slim { display: block; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+.sc-lock.slim .btn { margin-left: 6px; }
+.hint.warn.sc-call { background: var(--no); border-color: #E9BFB1; }
+
+/* A KPI's source of target: pick an uploaded document + write the section (the documents are uploaded on Source documents) */
+.src-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 8px 0 2px; padding: 10px 12px; background: var(--head); border: 1px solid var(--line-2); border-radius: var(--r-sm); }
+.src-pick .field { display: grid; gap: 3px; font-size: 12px; margin: 0; }
+.src-pick select { min-width: 260px; max-width: 420px; }
+.src-pick > .muted { flex-basis: 100%; font-size: 12px; }
+.src-chg { margin-top: 6px; }
+.src-chg > summary { cursor: pointer; font-size: 12.5px; color: var(--ink-2); }
+
+/* A department's pages (where figures come from / this month's figures): the roles as a list first, click one to open it */
+.fr-roles .fr-row { cursor: pointer; }
+.fr-roles .fr-row:hover td, .fr-roles .fr-row:focus td { background: var(--orange-soft); }
+.fr-roles .fr-row:focus { outline: 2px solid var(--orange-line); outline-offset: -2px; }
+.fr-roles td { vertical-align: middle; }
+.fr-roles .bar { width: 110px; display: inline-block; vertical-align: middle; margin-right: 8px; }
+.fr-roles .pill { margin: 2px 2px 2px 0; }
+.only-open .fr-row.done { display: none; }
+.fr-back { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 6px 0 14px; }
+.fr-back .field { margin: 0; }
+.fr-back select { min-width: 280px; }
+
+/* The manager's Overview: the month as steps (set-up A–B once, then steps 1–3 every month) */
+.mh-steps { margin: 18px 0 8px; }
+.ms-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.ms { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--amber); border-radius: var(--r); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.ms.ms-done { border-top-color: var(--green); }
+.ms.ms-bad { border-top-color: var(--danger); }
+.ms.ms-na { border-top-color: var(--line-2); opacity: .8; }
+.ms-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ms-tag { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--orange-dark); }
+.ms h3 { margin: 0; font-size: 16px; }
+.ms-how { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.45; }
+.ms-facts { margin: 2px 0 0; padding-left: 18px; font-size: 13.5px; }
+.ms-facts li { margin: 2px 0; }
+.ms-go { margin-top: auto; padding-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+.bad-t { color: var(--no-ink); font-weight: 600; }
+/* a line manager's JDs page */
+.jd-t td { vertical-align: top; }
+.jd-t .jd-tpl { margin: 0; }
+
+/* a manager's or employee's menu: the same dark sidebar and top bar as the admin screens, with their own items */
+.mside { display: none; }
+body.mgr.has-mside .side.mside { display: flex; }
+body.mgr.has-mside .mgr-top { display: none; }
+body.mgr.has-mside .topbar { display: flex; }
+body.mgr.has-mside main { margin-left: var(--side); margin-right: 0; max-width: calc(var(--content) + var(--side)); }
+body.mgr.has-mside .pvbar { top: auto; }
+@media (max-width: 900px) { body.mgr.has-mside main { margin-left: 0; } }
+/* Scores & comments: the people first — figures → comments B–D → scorecard */
+.cm-t td { vertical-align: middle; }
+.cm-t .bar { width: 90px; display: inline-block; vertical-align: middle; margin-right: 6px; }
+.cm-t tr.cm-ready td { background: var(--orange-soft); }
+.cm-next { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.small-link { font-size: 12.5px; font-weight: 600; }
+.kpi-grid-fold { margin-top: 18px; }
+.kpi-grid-fold > summary { cursor: pointer; font-weight: 700; padding: 10px 0; color: var(--orange-dark); }
+/* Scores & comments: tabs Scores · Pending comments · Final scorecards & comments; a scorecard as a tile to click */
+button.ftab .n.n-plain { background: var(--plain); color: var(--ink-2); }
+button.ftab .n.n-warn { background: var(--warn); color: var(--warn-ink); }
+button.ftab .n.n-ok { background: var(--yes); color: var(--yes-ink); }
+.sc-tabs { margin-bottom: 10px; }
+.sc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; }
+.sc-tile { display: flex; flex-direction: column; gap: 6px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--orange); border-radius: var(--r); padding: 14px 16px; color: inherit; text-decoration: none; }
+.sc-tile:hover { border-color: var(--orange-line); border-left-color: var(--orange); background: var(--orange-soft); }
+.sc-tile-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; }
+.sc-tile-score { font-size: 14px; }
+.sc-tile-a { font-size: 13px; }
+.sc-tile .btn { align-self: flex-start; margin-top: 4px; }
+/* the manager's Follow up: the count on the sidebar's Overview, and the all-clear line */
+.side a .side-badge { margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 800; text-align: center; background: var(--amber); color: #2b1a0c; }
+.side a .side-badge.bad { background: var(--danger); color: #fff; }
+.follow-ok { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 18px; }
+/* Upload JDs: HR's template to download */
+.jd-tpl-card { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.jd-tpl-card > div { max-width: 820px; }
+/* previewing someone: their comment form shown greyed out, under a note */
+fieldset.pv-wrap { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.pv-wrap:disabled { opacity: .6; }
+fieldset.pv-wrap:disabled textarea, fieldset.pv-wrap:disabled button { cursor: not-allowed; }
+.pv-note { margin-bottom: 10px; }
+/* signatures (click to sign): the stamp under what was signed, and on the Employee / Line manager / HR lines */
+.sig-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; }
+.sig-stamp { color: var(--yes-ink); font-size: 13px; }
+.sc-signed { border-left: 4px solid var(--green); }
+.sig-note { margin: 6px 0 0; font-size: 12.5px; }
+.sc-sign .sig-line { gap: 6px; }
+.sc-sign .sig-line .sig-name { font-style: normal; font-weight: 700; color: var(--ink); font-size: 14px; border-bottom: 1px solid var(--muted-2); padding-bottom: 4px; }
+.sc-sign .sig-line small { color: var(--muted); font-size: 11.5px; }
+.sc-sign .sig-line button, .sc-sign .sig-line .muted { justify-self: start; margin-top: 4px; }
+
+/* the three signatures on a Pending tile */
+.sc-tile-sig { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; }
+.sc-tile-sig .sig-yes { color: var(--yes-ink); }
+.sc-tile-sig .sig-no { color: var(--muted); }
+
+/* a KPI whose calculation does not follow the formula in its JD's Measurement column */
+.hint.jd-f { margin: 8px 14px 4px; }
+.hint.jd-f ul { margin: 6px 0 8px 18px; padding: 0; }
+.hint.jd-f li { margin: 2px 0; }
+/* signatures in a table (Scorecard filling, HR signatures, Progress): one mark per line, so the column stays narrow */
+td .sc-tile-sig { flex-direction: column; gap: 2px; white-space: nowrap; }
+/* a long KPI name in the "can't be filled in yet" box wraps instead of pushing the page sideways */
+.sc-lock .pill { white-space: normal; }
+
+/* Upload sources of target: one panel per department — its documents (uploaded or not), then its roles */
+.sd-dept .sd-miss td { background: #FDF3EF; }
+.sd-roles { margin-top: 12px; }
+.sd-roles > summary { cursor: pointer; font-weight: 600; }
+.sd-rolelist { list-style: none; padding: 0; margin: 10px 0 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 6px 18px; }
+.sd-rolelist li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line, #eee); }
+.sd-rolelist li .pill { margin-left: auto; }
+/* a role locked by the KPI rule (3 to 5 KPIs, 100%) */
+.rule-lock { border-left: 4px solid var(--danger); }
+/* Targets & sources of target: the files a KPI's figures came from (this month's evidence, the Excel sheet) */
+.cy-files { margin-top: 6px; }
+.cy-files ul { list-style: none; padding: 0; margin: 4px 0 0; }
+.cy-files li { margin: 2px 0; overflow-wrap: anywhere; }
+.cy-file { margin-top: 6px; overflow-wrap: anywhere; }
+.cy-up { margin-bottom: 6px; }
+.cy-rule { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 10px; }
+/* This month's steps: a long pill (e.g. "5 KPI set-up items to check") wraps inside its card instead of running out of it */
+.track .pill { white-space: normal; max-width: 100%; }
+
+/* ---------- "I have read and understood my JD" (app.js jdGatePage): shown before anything else, at sign-in and when HR changes the JD ---------- */
+body.jdgate main { margin: 0; max-width: none; padding: 0; }
+.jdg { min-height: 100vh; background: var(--bg); }
+.jdg-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 28px; background: var(--side-bg); color: var(--side-ink); }
+.jdg-brand { display: flex; align-items: center; gap: 10px; } .jdg-brand img { width: 36px; height: 36px; }
+.jdg-brand > span { display: grid; line-height: 1.2; } .jdg-brand b { color: #F4A15A; } .jdg-brand small { color: var(--side-dim); font-size: 12px; }
+.jdg-who { display: flex; align-items: center; gap: 12px; } .jdg-who .btn { color: var(--side-ink); border-color: var(--side-line); background: transparent; }
+.jdg-box { max-width: 980px; margin: 28px auto 40px; padding: 28px 32px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+.jdg-step { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--orange-dark); background: var(--orange-soft); border: 1px solid var(--orange-line); border-radius: 99px; padding: 2px 10px; }
+.jdg-box h1 { margin: 10px 0 6px; }
+.jdg-box .lead { max-width: 780px; }
+.jdg-meta { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 14px 0; padding: 10px 14px; background: var(--head); border-radius: var(--r-sm); }
+.jdg-meta div { display: grid; } .jdg-meta dt { font-size: 12px; color: var(--muted); } .jdg-meta dd { margin: 0; font-weight: 600; }
+.jdg-doc { max-height: 52vh; overflow-y: auto; padding: 18px 22px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: #fff; font-size: 14px; line-height: 1.5; }
+.jdg-doc p { margin: 0 0 8px; }
+.jdg-doc table { width: 100%; border-collapse: collapse; margin: 6px 0 14px; font-size: 13px; }
+.jdg-doc td { border: 1px solid var(--line); padding: 5px 8px; vertical-align: top; }
+.jdg-doc tr:first-child td { background: var(--th-bg); font-weight: 600; }
+.jdg-doc:focus { outline: 2px solid var(--orange-line); outline-offset: 2px; }
+.jdg-file { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 10px 0 18px; }
+.jdg-ok { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px dashed var(--line-2); border-radius: var(--r-sm); color: var(--muted); cursor: not-allowed; }
+.jdg-ok.on { border-style: solid; border-color: var(--orange-line); background: var(--orange-soft); color: var(--ink); cursor: pointer; font-weight: 600; }
+.jdg-ok input { width: 18px; height: 18px; margin-top: 2px; flex: none; }
+.jdg-act { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 14px; }
+.jdg-act button { min-width: 140px; font-size: 15px; }
+.jd-acks summary { cursor: pointer; }
+.jd-acks table { margin-top: 6px; }
+@media (max-width: 700px) { .jdg-box { margin: 12px; padding: 18px; } .jdg-top { padding: 10px 14px; } }
+
+/* ---------- My figures & evidence: what a person sent for a KPI, and the line manager's answer (app.js ownBlock) ---------- */
+.own-rev { margin: 10px 0 12px; border: 1px solid var(--orange-line); border-radius: var(--r-sm); background: var(--orange-soft); padding: 8px 10px; }
+.own-rev .or-h { font-size: 14px; margin-bottom: 6px; }
+.or-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(200px, 1.6fr) minmax(170px, 1.3fr) auto; gap: 6px 14px; align-items: start; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; margin-top: 6px; font-size: 14px; }
+.or-row.or-approved { border-color: #CBDDB8; } .or-row.or-rejected { border-color: #E9BFB1; }
+.or-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.or-form { grid-column: 1 / -1; }
+.or-edit { border-top: 1px dashed var(--line-2); padding-top: 8px; display: grid; gap: 8px; }
+.or-edit .or-m { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .or-edit .or-m input { width: 140px; }
+.or-edit textarea { width: 100%; min-height: 60px; }
+.pill.bad { background: var(--no); color: var(--no-ink); }
+.my-figs .section-head button { white-space: nowrap; }
+.my-figs-call { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 900px) { .or-row { grid-template-columns: 1fr; } .or-acts { justify-content: flex-start; } }
+
+/* "I don't agree" with the JD (app.js jdGatePage) and HR's reply (jdAcksBox) */
+.jdg-act #jdgNo { min-width: 140px; }
+.jdg-no { margin-top: 14px; padding: 14px; border: 1px solid #E9BFB1; background: var(--no); border-radius: var(--r-sm); display: grid; gap: 8px; }
+.jdg-no textarea { width: 100%; min-height: 90px; }
+.jdg-no .muted { color: var(--no-ink); opacity: .85; }
+.jdg-reply { display: block; margin: 8px 0; padding: 8px 12px; background: var(--yes); color: var(--yes-ink); border-radius: var(--r-sm); }
+.jd-acks.has-no { border-color: #E9BFB1; }
+.jd-why { margin-top: 4px; font-size: 13.5px; }
+.jd-reply { margin-top: 6px; display: grid; gap: 6px; } .jd-reply textarea { width: 100%; min-height: 60px; }
+
+.jdg-act button:disabled { opacity: .45; cursor: not-allowed; }
+
+.src-chg { margin-top: 8px; } .src-chg > summary { cursor: pointer; color: var(--orange-dark); font-weight: 600; font-size: 13.5px; }
+
+/* Take off the old roles, keep the staff (before new JDs for every role) */
+.or-box { padding: var(--s3) var(--s4); }
+.or-row { display: flex; gap: var(--s4); align-items: center; justify-content: space-between; }
+.or-row h2 { margin: 0 0 4px; font-size: 16px; }
+.or-row p { margin: 2px 0; max-width: 900px; }
+.or-row > :last-child { flex: none; }
+
+/* KPI revisions (Dec 2026): request → approvals in turn → IT → put in */
+.rv-flow { display: flex; flex-wrap: wrap; gap: var(--s2); list-style: none; padding: 0; margin: 0 0 var(--s4); }
+.rv-flow li { flex: 1 1 200px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--s2) var(--s3); font-size: 13px; }
+.rv-flow li b { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; background: var(--orange-soft); color: var(--orange-dark); }
+.rv-card.rv-mine { border-color: var(--orange-line); box-shadow: 0 0 0 2px var(--orange-soft); }
+.rv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s3); }
+.rv-head h3 { margin: 2px 0 0; }
+.rv-meta, .rv-why { margin: 6px 0; } .rv-why { max-width: 900px; white-space: pre-line; }
+.rv-what { margin: var(--s2) 0; } .rv-what summary, .rv-done > summary, details.rv-new > summary, #rvSetup > summary { cursor: pointer; }
+.rv-h { margin: var(--s3) 0 var(--s2); font-size: 14px; }
+.rv-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--s2); list-style: none; padding: 0; margin: 0 0 var(--s2); }
+.rv-st { display: flex; gap: 10px; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); font-size: 13px; }
+.rv-st > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rv-st q { color: var(--ink-2); font-style: italic; }
+.rv-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--plain); color: var(--ink-2); font-weight: 700; font-size: 12px; }
+.rv-st.done { background: var(--yes); border-color: #cde3c0; } .rv-st.done .rv-n { background: var(--yes-ink); color: #fff; }
+.rv-st.now { border-color: var(--orange-line); background: var(--orange-soft); } .rv-st.now .rv-n { background: var(--orange-dark); color: #fff; }
+.rv-st.back { background: var(--no); border-color: #f1c3b9; } .rv-st.back .rv-n { background: var(--no-ink); color: #fff; }
+.rv-st.na, .rv-st.wait { opacity: .7; }
+.rv-it { margin: 6px 0; color: var(--yes-ink); font-weight: 600; }
+.rv-next { margin: var(--s2) 0; font-weight: 600; }
+.rv-acts { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s2); }
+.rv-skip { display: inline-flex; flex-wrap: wrap; gap: var(--s3); font-size: 13px; }
+.rv-form { display: flex; flex-wrap: wrap; gap: var(--s4); margin-top: var(--s3); }
+.rv-form select[multiple] { min-width: 320px; } .rv-col { display: flex; flex-direction: column; gap: var(--s2); flex: 1 1 320px; }
+.rv-col textarea { width: 100%; }
+.rv-set { margin-top: var(--s3); } .rv-row { margin-bottom: var(--s3); } .rv-row p { margin: 4px 0 0; }
+.rv-row input[type=email] { min-width: 320px; }
+.rv-done { margin: var(--s4) 0; }
+/* Add a month: continue last month's KPIs, or request a revision */
+details.np-box[open] { display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--s3); margin: var(--s2) 0; }
+.np-form { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s2); max-width: 760px; }
+.np-how { border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--s2) var(--s3); margin: 0; }
+.np-how label { display: block; margin: 4px 0; font-size: 13px; }
+.np-form select[multiple] { min-width: 320px; } .np-form textarea { width: 100%; } .np-form > button { align-self: flex-start; }
+.np-was { margin-left: var(--s2); font-size: 12.5px; }
