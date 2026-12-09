@@ -4267,7 +4267,7 @@ function signInPage(setup) {
     ? authLayout('Welcome back', 'Type your work email and we\'ll email you a 6-digit code. No password needed.',
       `${tabs}<form id="codeF" class="auth-form" novalidate>${authField('Work email', 'email', 'email', 'autocomplete="email" autocapitalize="none" spellcheck="false" autofocus placeholder="e.g. jane.wanjiru@savannafibre.co.ke"')}
         ${formErr}<button class="auth-go">Email me a code</button></form>`,
-      ' Staff and managers: your email must be on SFKL\'s staff list. Administrators, HR and auditors: use <b>Username &amp; password</b>.')
+      ' Staff and managers: your email must be on SFKL\'s staff list. Administrators, HR, auditors, and anyone with no email: use <b>Username &amp; password</b> (your SFKL no. and the password HR gave you).')
     : authLayout('Welcome back', 'Sign in to access your performance workspace.',
       `${tabs}<form id="authF" class="auth-form" novalidate>${authField('Username', 'username', 'text', 'autocomplete="username" autocapitalize="none" spellcheck="false" autofocus')}
         ${authField('Password', 'password', 'password', 'autocomplete="current-password"', FIRST_OPEN ? 'Manager signing in for the first time? Leave the password empty and click <b>Sign in</b>, then choose your own password.' : '')}
@@ -4571,7 +4571,7 @@ async function usersPage(tab) {
       <td>${state(u)}</td><td class="muted">${u.lastLogin ? ago(u.lastLogin) : 'never'}</td>
       <td class="num">${u.role === 'admin' && !can.admin() ? '<span class="muted">Only an administrator can change this account</span>' : `<div class="actions">
         <button class="ghost small" data-uedit="${u.id}">Edit</button>
-        ${u.codeOnly ? '' : `<button class="ghost small" data-ureset="${u.id}">Reset password</button>`}
+        <button class="ghost small" data-ureset="${u.id}"${u.codeOnly ? ' title="For someone who can\'t get codes by email: they then sign in with their username (SFKL no.) and this password"' : ''}>${u.codeOnly ? 'Give a password' : 'Reset password'}</button>
         ${u.id === ME.id ? '<span class="act-gap" aria-hidden="true"></span>' : `<span class="act-sep" aria-hidden="true"></span><button class="ghost small${u.active ? ' danger' : ''}" data-uactive="${u.id}">${u.active ? 'Turn off access' : 'Turn access back on'}</button>
           <button class="ghost small danger" data-udel="${u.id}">Delete</button>`}</div>`}</td></tr>`;
   $('#view').innerHTML = `${head}${tabs}
@@ -4671,7 +4671,9 @@ async function usersPage(tab) {
   document.querySelectorAll('[data-uedit]').forEach(b => b.onclick = () => { editingUser = +b.dataset.uedit; route(); });
   document.querySelectorAll('[data-ureset]').forEach(b => b.onclick = async () => {
     const u = user(+b.dataset.ureset);
-    if (!await ask(`Give ${u.name} a new temporary password?\n\nTheir old password stops working and they are signed out.`)) return;
+    if (!await ask(u.codeOnly
+      ? `Give ${u.name} a temporary password?\n\nFor someone who can't get sign-in codes by email. They sign in on "Username & password" with ${u.username} and this password, then choose their own.\n\nIf they have an email on People, a code is still sent to it after the password: correct or remove that email first (People → Edit).`
+      : `Give ${u.name} a new temporary password?\n\nTheir old password stops working and they are signed out.`)) return;
     try { const out = await api(`/api/users/${u.id}/reset`, { method: 'POST' }); newPass = { name: u.name, temp: out.temp }; route(); } catch (e) { fail(e); }
   });
   document.querySelectorAll('[data-uactive]').forEach(b => b.onclick = async () => {
