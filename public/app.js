@@ -2457,10 +2457,6 @@ async function managerPage(deptName, tab, periodId, roleId = null) {
         <input data-w="other" placeholder="Type its name, then press Enter" value="${esc(k.source_other)}"${k.data_from === 'system' && !k.source_id && k.source_other ? '' : ' hidden'}></div>
       ${sheetBlock(k)}
       <div class="which after"${AFTER[k.data_from] ? '' : ' hidden'}>${AFTER[k.data_from] || ''}</div>
-      <div class="mk-reg"><div class="q">For the KPI register <span class="muted">— saved as you leave each box</span></div>
-        <div class="mk-reg-row"><label>Baseline <span class="muted">the figure it starts from</span><input data-r="baseline" value="${esc(k.baseline || '')}" maxlength="120" placeholder="e.g. 78% (Oct 2026)"></label>
-          <label>Owner <span class="muted">who owns this figure</span><input data-r="owner" value="${esc(k.owner || '')}" maxlength="120" placeholder="e.g. Customer Care Manager"></label>
-          ${k.status && k.status.key === 'connected' ? '' : `<label>A system fills it from <span class="muted">month, if planned</span><input type="month" data-r="auto_from" value="${esc(k.auto_from || '')}"></label>`}</div></div>
     </div>`;
   $('#view').innerHTML = `
     <div class="mgr-intro">
@@ -2519,11 +2515,6 @@ async function managerPage(deptName, tab, periodId, roleId = null) {
       showSheet(el, k); saved(el); toast(`Uploaded ${file.name}`);
     } catch (e) { fail(e); }
   };
-  // the KPI register's boxes: each is saved when it changes
-  document.querySelectorAll('.mk [data-r]').forEach(inp => inp.onchange = async () => {
-    const el = inp.closest('.mk'), k = kpis.get(+el.dataset.k);
-    try { const out = await api(`/api/kpi/${k.id}/register`, { method: 'PUT', body: { [inp.dataset.r]: inp.value } }); Object.assign(k, out); saved(el); } catch (e) { fail(e); inp.value = k[inp.dataset.r] || ''; }
-  });
   document.querySelectorAll('.mk').forEach(el => {
     const k = kpis.get(+el.dataset.k), which = el.querySelector('.which.sys'), sel = el.querySelector('[data-w="id"]'), other = el.querySelector('[data-w="other"]');
     el.querySelectorAll('.choice').forEach(b => b.onclick = () => {
@@ -3310,7 +3301,6 @@ const hrStage = p => !p.comments || !p.comments.needed || !p.comments.signed ? '
 const hrSignOk = (name, why) => !why ? Promise.resolve(true) : ask(`⚠ ${name} does not agree with the rating.\n\nTheir reasons: “${why}”\n\nYou can follow it up first and write HR's reply on the scorecard. Sign as HR anyway? The scorecard becomes final.`, { ok: 'Sign anyway', cancel: 'Not yet' });
 const signedLine = s => s ? `<span class="pill ok">✓ Signed</span><div class="muted">${esc(s.by || '')}${s.at ? ` · ${esc(when(s.at))}` : ''}</div>` : '<span class="pill warn">Not yet</span>';
 let cyBasisEdit = null;   // the KPI whose "target based on" HR is typing
-let cyRegEdit = null;     // the KPI whose register details (baseline, owner, automatic from) HR is typing
 // why a scorecard is not final yet, in words (the same order the server checks)
 // a role on Scorecard filling whose KPIs still miss their source of target: nobody in it can be filled in yet
 const srcLockRole = (role, period) => { const miss = role.kpis.filter(k => k.tdoc && k.tdoc.needed && !k.tdoc.ok);
@@ -3747,20 +3737,6 @@ async function cyPre(head, tabs, lead, dept, href) {
       ${u.locked ? `<span>🔒 <b>Locked for ${esc(openP ? openP.label : 'this month')}:</b> nobody can fill in this role's figures or scorecards until a corrected JD is uploaded.</span>`
         : !u.ok ? `<span>⚠ From <b>${monthName(u.from)}</b> this role will be locked unless a corrected JD is uploaded.</span>` : ''}</div>`; };
   const ruleOk = shown.filter(r => r.rule && r.rule.ok).length;
-  // the KPI register's own details (Internal Audit's brief): the baseline, who owns the figure, and — unless a system already
-  // fills it — the month it will fill itself ("manual, with a named owner and a date it becomes automatic")
-  const regDone = k => !!(k.baseline && k.owner && (k.auto || k.auto_from)), regOk = ks.filter(regDone).length;
-  const regCell = k => {
-    if (can.hr() && cyRegEdit === k.id) return `<form class="cy-reg" data-kpi="${k.id}">
-      <label>Baseline <span class="muted">(the figure it starts from)</span><input name="baseline" value="${esc(k.baseline || '')}" maxlength="120" placeholder="e.g. 78% (Oct 2026)"></label>
-      <label>Owner <span class="muted">(who owns this figure)</span><input name="owner" value="${esc(k.owner || '')}" maxlength="120" placeholder="e.g. Customer Care Manager"></label>
-      ${k.auto ? '' : `<label>A system fills it from <span class="muted">(month)</span><input type="month" name="auto_from" value="${esc(k.auto_from || '')}"></label>`}
-      <div class="row"><button class="small">Save</button><button type="button" class="ghost small" data-cyrx>Cancel</button></div></form>`;
-    const line = (lbl, v) => `<div class="cy-reg-l"><span class="muted">${lbl}:</span> ${v ? `<b>${esc(v)}</b>` : '<span class="pill warn">not set</span>'}</div>`;
-    return line('Baseline', k.baseline) + line('Owner', k.owner)
-      + (k.auto ? '<div class="cy-reg-l"><span class="pill ok">✓ Filled by a system</span></div>' : `<div class="cy-reg-l"><span class="pill plain">Manual</span></div>${line('A system fills it from', k.auto_from && monthName(`${k.auto_from}-01`))}`)
-      + (can.hr() ? `<button type="button" class="linkish small" data-cyr="${k.id}">${k.baseline || k.owner || k.auto_from ? 'Change' : 'Add'}</button>` : '');
-  };
   $('#view').innerHTML = `${head}${tabs}
     <div class="card filters"><label class="field">Department<select id="cyD"><option value="">All departments</option>${depts.map(d => `<option${d === dept ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label>
       <label class="field">Role<select id="cyR"><option value="">Jump to a role…</option>${shown.map(r => `<option value="${r.id}">${esc(r.name)}${dept ? '' : ` — ${esc(r.dept)}`}</option>`).join('')}</select></label></div>
@@ -3768,15 +3744,14 @@ async function cyPre(head, tabs, lead, dept, href) {
       ${statCard(null, `${named} <small>of ${ks.length}</small>`, 'Targets with a named source', 'an SLA, policy, standard or the period\'s target', named === ks.length)}
       ${statCard('#srcdocs', `${upl} <small>of ${ks.length}</small>`, 'Source documents in', 'needed before the figures are typed in', upl === ks.length)}
       ${statCard(null, `${checkedOk} <small>of ${ks.length}</small>`, 'Sources checked', `${lv('ok')} state the target · ${lv('info')} set by the JD itself`, checkedOk === ks.length)}
-      ${statCard(null, `${sourced} <small>of ${ks.length}</small>`, 'KPIs: where figures come from', 'answered by the manager', sourced === ks.length)}
-      ${statCard(null, `${regOk} <small>of ${ks.length}</small>`, 'KPI register complete', 'baseline, owner, and when a system fills it', regOk === ks.length)}</div>
+      ${statCard(null, `${sourced} <small>of ${ks.length}</small>`, 'KPIs: where figures come from', 'answered by the manager', sourced === ks.length)}</div>
     <p class="muted">The SOPs, SLAs and policies the JDs name are uploaded once on <a href="#srcdocs">Source documents</a>; every KPI that names one is checked against it. A target set each period needs its own document every month, attached here. <b>All of this comes before the month's figures:</b> a KPI's figure boxes stay locked — for managers, for staff on their own figures forms, and for figures from a system — until the source of its target is in.</p>
     ${[...new Set(shown.map(r => r.dept))].map(d => `<h2 class="dept-h">${esc(d)}</h2>${shown.filter(r => r.dept === d).map(r => `<section class="mgr-role" id="cyrole-${r.id}">
       <h3 class="role-h"><span><a href="#role/${r.id}">${esc(r.name)}</a></span><span class="dept-tag">${plural(r.people, 'person', 'people')}</span></h3>
       <p class="muted cy-jd">${r.jd.file ? `From the JD <b>${esc(r.jd.file)}</b>${r.jd.doc_ref ? ` · ${esc(r.jd.doc_ref)}` : ''}${r.jd.version ? ` · version ${esc(r.jd.version)}` : ''}${r.jd.effective && !/^\[/.test(r.jd.effective) ? ` · effective ${esc(r.jd.effective)}` : ''} · section 3, the KPI table` : 'Typed into the system (no JD file yet)'}</p>
       ${jdTemplateLine(r.jd.check)}
       ${ruleLine(r)}
-      <div class="wrap"><table class="cy-pre"><tr><th>#</th><th>KPI</th><th class="num">Weight</th><th>Target (as in the JD)</th><th>Source of target — checked</th><th>Figures to fill each month</th><th>Where the figures come from</th><th>Register: baseline, owner, automatic</th></tr>
+      <div class="wrap"><table class="cy-pre"><tr><th>#</th><th>KPI</th><th class="num">Weight</th><th>Target (as in the JD)</th><th>Source of target — checked</th><th>Figures to fill each month</th><th>Where the figures come from</th></tr>
       ${r.kpis.map(k => `<tr><td>${k.no}</td><td><b>${esc(k.name)}</b>${k.frequency ? `<div class="muted">${esc(k.frequency)}</div>` : ''}</td><td class="num">${n1(k.weight)}%</td>
         <td>${esc(k.target || '—')}${k.measurement ? `<div class="muted">Measured: ${esc(k.measurement)}</div>` : ''}</td>
         <td class="cy-src">${srcCell(r, k)}</td>
@@ -3786,8 +3761,7 @@ async function cyPre(head, tabs, lead, dept, href) {
           ${openP ? (k.files && k.files.length ? `<div class="cy-files"><b>Files uploaded for ${esc(openP.label)}</b><ul>${k.files.map(f => `<li>📎 <a href="/api/evidence/${f.id}/file" target="_blank" rel="noopener">${esc(f.file_name)}</a>
               <span class="muted">${f.person ? esc(f.person) : 'everyone in the role'} · ${fileSize(f.size)} · ${esc(f.by || '')}</span></li>`).join('')}</ul></div>`
             : `<div class="muted cy-files">No file uploaded yet for ${esc(openP.label)}</div>`) : ''}
-          ${k.evidence ? `<div class="muted">Evidence the JD asks for: ${esc(k.evidence)}</div>` : ''}</td>
-        <td class="cy-regc">${regCell(k)}</td></tr>`).join('')}
+          ${k.evidence ? `<div class="muted">Evidence the JD asks for: ${esc(k.evidence)}</div>` : ''}</td></tr>`).join('')}
       </table></div></section>`).join('')}`).join('')}`;
   bindSrcChecks($('#view'), route);
   bindSrcPick($('#view'), route); // a KPI's source of target: an uploaded document + section
@@ -3817,13 +3791,6 @@ async function cyPre(head, tabs, lead, dept, href) {
   $('#cyR').onchange = e => { const el = $(`#cyrole-${e.target.value}`); if (el) el.scrollIntoView({ behavior: 'smooth' }); };
   document.querySelectorAll('[data-cyb]').forEach(b => b.onclick = () => { cyBasisEdit = +b.dataset.cyb; const y = window.scrollY; route().then(() => { window.scrollTo(0, y); $('.cy-basis input')?.focus(); }); });
   document.querySelectorAll('[data-cybx]').forEach(b => b.onclick = () => { cyBasisEdit = null; const y = window.scrollY; route().then(() => window.scrollTo(0, y)); });
-  document.querySelectorAll('[data-cyr]').forEach(b => b.onclick = () => { cyRegEdit = +b.dataset.cyr; const y = window.scrollY; route().then(() => { window.scrollTo(0, y); $('.cy-reg input')?.focus(); }); });
-  document.querySelectorAll('[data-cyrx]').forEach(b => b.onclick = () => { cyRegEdit = null; const y = window.scrollY; route().then(() => window.scrollTo(0, y)); });
-  document.querySelectorAll('form.cy-reg').forEach(f => f.onsubmit = async e => {
-    e.preventDefault();
-    const body = { baseline: f.baseline.value, owner: f.owner.value }; if (f.auto_from) body.auto_from = f.auto_from.value;
-    try { await api(`/api/kpi/${f.dataset.kpi}/register`, { method: 'PUT', body }); cyRegEdit = null; toast('Saved'); const y = window.scrollY; await route(); window.scrollTo(0, y); } catch (err) { fail(err); }
-  });
   document.querySelectorAll('form.cy-basis').forEach(f => f.onsubmit = async e => {
     e.preventDefault();
     try { await api(`/api/kpi/${f.dataset.kpi}/basis`, { method: 'PUT', body: { basis: f.basis.value } }); cyBasisEdit = null; toast('Saved'); const y = window.scrollY; await route(); window.scrollTo(0, y); } catch (err) { fail(err); }
