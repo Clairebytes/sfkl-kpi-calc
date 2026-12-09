@@ -215,10 +215,12 @@ async function home() {
   if (ME.role === 'management') return managementHome();
   const [s, src, periods, pre, acks] = await Promise.all([api('/api/summary'), api('/api/sources'), api('/api/periods'), api('/api/cycle/pre'), can.hr() ? api('/api/jdacks/outstanding').catch(() => null) : null]), c = s.counts;
   const period = periods[0], r = period ? await api(`/api/cycle/month/${period.id}`) : null, t = r && monthTotals(r), P = period?.id;
-  const follow = followItems(src, s), fu = hrFollowItems(pre, acks);
+  const follow = followItems(src, s), fu = hrFollowItems(pre, acks, s);
   followBadge(fu); // the count on the menu's Dashboard, from the same list
   // weights not at 100% are in the Follow up box (errors), so the set-up cards below leave them out
-  const unsourced = c.kpis - c.sourced, setupOut = (c.measures - c.agreed) + unsourced + follow.n;
+  // the notes on the JDs are in the Follow up box now, so the "To follow up" card counts only figure sources and staff suggestions
+  const followRest = follow.n - follow.jds.length;
+  const unsourced = c.kpis - c.sourced, setupOut = (c.measures - c.agreed) + unsourced + followRest;
   $('#view').innerHTML = `
     ${pageHead(can.admin() ? 'Administrator dashboard' : 'HR dashboard', 'What is wrong and must be fixed, where the month has got, and what needs attention now.')}
     ${s.scan?.error ? `<div class="hint bad">${esc(s.scan.error)}</div>` : ''}
@@ -241,7 +243,7 @@ async function home() {
     ${setupOut ? `<h2>KPI &amp; JD set-up</h2><div class="metrics">
       ${c.measures - c.agreed ? dashMetric('#todo/calcs', c.measures - c.agreed, 'Calculations to agree', `${c.agreed} of ${c.measures} agreed`, false) : ''}
       ${unsourced ? dashMetric('#data', unsourced, 'KPIs without a figure source', `${c.sourced} of ${c.kpis} have one`, false) : ''}
-      ${follow.n ? dashMetric('#data', follow.n, 'To follow up', 'JD notes, figure sources, staff suggestions · on Figure sources', false) : ''}</div>`
+      ${followRest ? dashMetric('#data', followRest, 'To follow up', 'figure sources, staff suggestions · on Figure sources', false) : ''}</div>`
       : `<p class="setup-ok">✓ KPI &amp; JD set-up complete — ${plural(c.roles, 'role')} in ${plural(s.depts.length, 'department')}, calculations agreed, every KPI has a figure source. <a href="#depts">Departments &amp; roles →</a></p>`}
     ${can.admin() ? '<div id="sysBox"></div>' : ''}`;
   bindSugDone();
@@ -256,7 +258,7 @@ async function issuesBox(el) {
   if (!list.length) { el.innerHTML = ''; return; }
   const n = list.reduce((a, d) => a + d.n, 0);
   el.innerHTML = `<section class="card iss-box" aria-labelledby="issH"><h3 id="issH">Send each department its errors</h3>
-    <p class="muted">Download a department's list as an Excel file and send it to them: what is wrong in their JDs (KPI count, weights, HR's JD template, source of target), the source documents still to come, and the people on the staff list with no JD yet — each with what to do.</p>
+    <p class="muted">Download a department's list as an Excel file and send it to them: what is wrong in their JDs (KPI count, weights, HR's JD template, source of target), notes on their JDs (such as two JDs with the same Document Reference), the source documents still to come, and the people on the staff list with no JD yet — each with what to do.</p>
     <div class="iss-list">${list.map(d => `<a class="btn ghost small" href="${issuesHref(d.dept)}" title="Download ${esc(d.dept)}'s errors (Excel)">${ICON.download}${esc(d.dept)} <span class="count">${d.n}</span></a>`).join('')}
       <a class="btn small" href="${issuesHref('')}" title="One Excel file, a sheet per department">${ICON.download}All departments <span class="count">${n}</span></a></div></section>`;
 }
@@ -2762,7 +2764,11 @@ const mgrFollow = r => followBox(mgrFollowItems(r), r.period ? esc(r.period.labe
 // HR and the administrator: the same Follow up as a line manager's, for every department — what is wrong in the JDs and in the
 // sources of target (errors), and the source documents the JDs name that nobody has uploaded yet. This month's figures,
 // evidence, comments and signatures are on the Dashboard's cards just below, so they are not repeated here.
-function hrFollowItems(pre, acks) {
+// a role's notes from the JD check (warnings) — less the Job Title / Document Title one when the role is named after a placeholder
+// such as "[Job Title]": that is already an error in the Follow up box
+const placeholderName = n => /\[[^\]]*\]/.test(n || '') || /^\s*(job|document|position)\s+title\s*$/i.test(n || '');
+const jdNotes = r => (r.issues || []).filter(i => i.level === 'warn' && !(placeholderName(r.name) && /^Job Title says/.test(i.text))).map(i => i.text);
+function hrFollowItems(pre, acks, sum) {
   const bad = [], todo = [], docs = new Map();
   // KPI revisions (lib/revisions.js): waiting for this person's approval, then HR's own part in each open request
   if (ME.approvals) todo.push({ where: 'KPI revisions', sub: 'Waiting for your approval', what: `<b>${plural(ME.approvals, 'KPI revision')}</b> waiting for you to approve or send back.`, go: ['#revisions', 'Approve →'] });
@@ -2804,6 +2810,12 @@ function hrFollowItems(pre, acks) {
     if (out.length) bad.push({ where: r.name, sub: `${r.dept}${r.people ? ` · ${plural(r.people, 'person', 'people')}` : ' · nobody in it yet'}`, what: out.join('<br>'), go: [`#role/${r.id}`, 'Open the role →'] });
   }
   for (const [d, where] of docs) todo.push({ where: d, sub: 'Source document', what: `Named in the JD as the source of target for ${esc(where.slice(0, 4).join('; '))}${where.length > 4 ? ` and ${where.length - 4} more` : ''} — not uploaded yet, so those KPIs stay locked.`, go: ['#srcdocs', 'Upload →'] });
+  // notes on the JDs (lib/check.js warnings: the same Document Reference in two JDs, a target changed after its calculation was
+  // agreed…): they do not stop scores, but HR follows them up too — one row per role (sum = /api/summary)
+  for (const d of (sum && sum.depts) || []) for (const r of d.roles || []) {
+    const notes = jdNotes(r);
+    if (notes.length) todo.push({ where: r.name, sub: `${d.name} · Notes on the JD`, what: notes.map(esc).join('<br>'), go: [`#role/${r.id}`, 'Open the role →'] });
+  }
   return { bad, todo, n: bad.length + todo.length };
 }
 // the Follow up box (a line manager's Overview, HR's and the administrator's Dashboard): errors to fix, then what is still to do
@@ -2830,7 +2842,7 @@ function followRefresh() {
   const mgr = ME?.role === 'manager';
   if (!(mgr || can.hr()) || Date.now() - followAt < 120000) return followBadge();
   followAt = Date.now();
-  (mgr ? api('/api/team/summary').then(mgrFollowItems) : Promise.all([api('/api/cycle/pre'), api('/api/jdacks/outstanding').catch(() => null)]).then(([pre, acks]) => hrFollowItems(pre, acks))).then(followBadge).catch(() => {});
+  (mgr ? api('/api/team/summary').then(mgrFollowItems) : Promise.all([api('/api/cycle/pre'), api('/api/jdacks/outstanding').catch(() => null), api('/api/summary').catch(() => null)]).then(([pre, acks, sum]) => hrFollowItems(pre, acks, sum))).then(followBadge).catch(() => {});
 }
 function mgrSteps(r, { p, lbl, missing, k, c, setup, deptHash, src, cm }) {
   const steps = [], P = p ? p.id : '', open = p && !p.closed;
