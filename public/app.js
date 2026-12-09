@@ -4267,7 +4267,7 @@ function signInPage(setup) {
     ? authLayout('Welcome back', 'Type your work email and we\'ll email you a 6-digit code. No password needed.',
       `${tabs}<form id="codeF" class="auth-form" novalidate>${authField('Work email', 'email', 'email', 'autocomplete="email" autocapitalize="none" spellcheck="false" autofocus placeholder="e.g. jane.wanjiru@savannafibre.co.ke"')}
         ${formErr}<button class="auth-go">Email me a code</button></form>`,
-      ' Your email must be on SFKL\'s staff list. HR, managers and administrators: use <b>Username &amp; password</b>.')
+      ' Staff and managers: your email must be on SFKL\'s staff list. Administrators, HR and auditors: use <b>Username &amp; password</b>.')
     : authLayout('Welcome back', 'Sign in to access your performance workspace.',
       `${tabs}<form id="authF" class="auth-form" novalidate>${authField('Username', 'username', 'text', 'autocomplete="username" autocapitalize="none" spellcheck="false" autofocus')}
         ${authField('Password', 'password', 'password', 'autocomplete="current-password"', FIRST_OPEN ? 'Manager signing in for the first time? Leave the password empty and click <b>Sign in</b>, then choose your own password.' : '')}
@@ -4729,8 +4729,8 @@ function emailPanel(m) {
     <p class="muted">Email isn't set up on the server, so everyone signs in with a username and password and no emails are sent. Once it is set up: staff can sign in with only a code sent to their work email (no password), everyone with a password also gets a code after it, and people are emailed when their figures are checked and their scorecard is ready to sign or final.</p></div></div>${setup}</section>`;
   return `<section class="panel em-panel"><div class="panel-head"><div><h2>Sign-in codes by email <span class="pill ok">Email set up</span></h2>
     <p class="muted">Accounts with a password and an email get a 6-digit code by email after their password.</p></div></div>
-    <div class="em-row"><div><b>Staff sign in with only an email code</b> <span class="pill ${m.staff ? 'ok' : ''}">${m.staff ? 'On' : 'Off'}</span>
-      <div class="muted">${m.staff ? 'Anyone on People with a work email can sign in and see their own scorecard. Their account is made at their first sign-in and shows below; <b>Turn off access</b> stops one person.' : 'When on, anyone on People with a work email can sign in and see their own scorecard — no account to add, no password to hand out.'}
+    <div class="em-row"><div><b>Staff and managers sign in with only an email code</b> <span class="pill ${m.staff ? 'ok' : ''}">${m.staff ? 'On' : 'Off'}</span>
+      <div class="muted">${m.staff ? 'Anyone on People with an email can sign in and see their own scorecard; managers also see their team, as before. A staff account is made at their first sign-in and shows below; <b>Turn off access</b> stops one person. Administrators, HR and auditors still use their username and password.' : 'When on, anyone on People with an email can sign in and see their own scorecard, and managers their team — no account to add, no password to hand out. Administrators, HR and auditors still use their username and password.'}
         <b>${m.withEmail} of ${m.people}</b> people have a work email${m.withEmail < m.people ? ' (add the rest with an Email column in the staff list, or Edit on People)' : ''}.</div></div>
       <button class="${m.staff ? 'ghost' : ''}" id="emSwitch">${m.staff ? 'Switch off' : 'Switch on'}</button></div>
     <div class="em-row"><div><b>Email notifications</b> <span class="pill ${m.notify ? 'ok' : ''}">${m.notify ? 'On' : 'Off'}</span>
