@@ -49,6 +49,9 @@
   input:focus, select:focus, textarea:focus { outline: 2px solid var(--orange-line); border-color: var(--orange); }
   .of { padding-bottom: 9px; color: var(--muted); }
   .boxes:has(.fx-box) { align-items: flex-start; }
+  .ev-desc { display: block; font-size: 12.5px; color: var(--muted, #666); flex-basis: 100%; }
+  .pic-desc { border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 10px 12px; margin-top: 8px; background: #fffaf5; display: grid; gap: 8px; }
+  .pic-desc input { width: 100%; box-sizing: border-box; } .pic-desc input.bad { border-color: #c0392b; } .pd-row { display: flex; gap: 8px; }
   .fx-box { display: flex; flex-direction: column; gap: 3px; width: 170px; }
   .fx-box input { width: 100%; } .fx-box input::placeholder { color: #b9bcc1; letter-spacing: .05em; }
   .fx-op { line-height: 40px; color: var(--ink-2); font-weight: 600; white-space: nowrap; }
@@ -268,10 +271,10 @@ function kpiHtml(k) {
       <label class="f" style="margin-top:12px">Comment <span class="muted">(optional — anything your manager should know about this figure)</span><textarea data-f="note"${dis}>${esc(first.note || '')}</textarea></label></div></div>
     <div class="step"><span class="sn${fs.length ? ' done' : ''}">${fs.length ? '✓' : '3'}</span><div class="step-h"><b>Evidence</b><span class="muted">the report or sheet your figure comes from</span></div>
       <div class="step-b ev"><ul class="files">${fs.map(f => `<li><span class="ext">${esc((f.file_name.match(/\.([a-z0-9]+)$/i) || [, 'file'])[1])}</span>
-        <a href="${API}/evidence/${f.id}/file" target="_blank" rel="noopener">${esc(f.file_name)}</a><span class="muted">${(f.size / 1048576).toFixed(1)} MB</span>
+        <a href="${API}/evidence/${f.id}/file" target="_blank" rel="noopener">${esc(f.file_name)}</a>${f.description ? `<span class="ev-desc">${esc(f.description)}</span>` : ''}<span class="muted">${(f.size / 1048576).toFixed(1)} MB</span>
         ${shut(k) ? '' : `<button class="ghost small" data-fdel="${f.id}">Remove</button>`}</li>`).join('') || '<li class="muted">No document attached yet.</li>'}</ul>
-      ${shut(k) ? '' : `<label class="btn ghost small" style="margin-top:6px">📎 Attach a document<input type="file" data-file multiple hidden accept=".pdf,.xlsx,.xlsm,.xls,.csv,.docx,.doc,.pptx,.ppt,.txt,.msg,.eml,.jpg,.jpeg,.png,.gif,.webp,.heic,.zip"></label>
-        <span class="muted" style="font-size:12.5px">PDF, Excel, Word, PowerPoint, email, photo or .zip — up to ${F.maxMb} MB each</span>`}
+      ${shut(k) ? '' : `<label class="btn ghost small" style="margin-top:6px">📎 Attach a document<input type="file" data-file multiple hidden></label>
+        <span class="muted" style="font-size:12.5px">Any kind of file (PDF, Excel, Word, email, photo, screenshot…), up to ${F.maxMb} MB each. A photo or screenshot needs a short description of what it shows.</span>`}
       <div class="up" data-up hidden></div></div></div>
     ${wordingForm(k)}
     </div>
@@ -337,7 +340,7 @@ function bind() {
       catch (e) { toast(e.message, true); sp.disabled = false; sp.textContent = 'Check it'; }
     };
     const file = sec.querySelector('[data-file]');
-    if (file) file.onchange = () => { const list = [...file.files]; file.value = ''; upload(k, sec, list); };
+    if (file) file.onchange = () => { const list = [...file.files]; file.value = ''; describe(k, sec, list); };
     sec.querySelectorAll('[data-fdel]').forEach(b => b.onclick = async () => {
       if (!confirm('Remove this document?')) return;
       try { await api(`/evidence/${b.dataset.fdel}`, { method: 'DELETE' }); toast('Document removed'); await reload(); } catch (e) { toast(e.message, true); }
@@ -365,22 +368,44 @@ async function saveKpi(k, sec, btn) {
   catch (e) { const st = sec.querySelector('[data-st]'); if (st) st.innerHTML = `<span class="err">Not saved: ${esc(e.message)}</span>`; toast(e.message, true); btn.disabled = false; }
 }
 
+// evidence can be any kind of file, but a photo or screenshot must say what it shows (the server checks it too):
+// before anything is sent, a box under the button asks for a description of each picture picked
+const isPic = f => /^image\//.test(f.type || '') || /\.(jpe?g|jfif|png|gif|webp|heic|heif|bmp|tiff?|avif)$/i.test(f.name || '');
+function describe(k, sec, list) {
+  const pics = list.filter(isPic);
+  if (!pics.length) { upload(k, sec, list.map(f => ({ f, desc: '' }))); return; }
+  const box = sec.querySelector('[data-up]'); box.hidden = false;
+  box.innerHTML = `<div class="pic-desc"><b>Say what ${pics.length === 1 ? 'this photo or screenshot shows' : 'each photo or screenshot shows'}</b>
+    <div class="muted" style="font-size:12.5px">So your manager and HR know which figure it backs up, e.g. "NMS screen showing uptime for October" or "signed delivery note, 12 Nov".</div>
+    ${pics.map((f, i) => `<label class="f">${esc(f.name)}<input data-pd="${i}" maxlength="500" placeholder="What it shows and where it comes from"></label>`).join('')}
+    <div class="pd-row"><button class="small" data-pgo>Attach ${list.length === 1 ? 'it' : `all ${list.length}`}</button><button class="ghost small" data-pno>Cancel</button></div></div>`;
+  const ins = [...box.querySelectorAll('[data-pd]')]; ins[0].focus();
+  box.querySelector('[data-pno]').onclick = () => { box.hidden = true; box.innerHTML = ''; };
+  box.querySelector('[data-pgo]').onclick = () => {
+    const empty = ins.filter(i => !i.value.trim());
+    empty.forEach(i => i.classList.add('bad'));
+    if (empty.length) { toast('Describe every photo or screenshot before attaching.', true); empty[0].focus(); return; }
+    const desc = new Map(pics.map((f, i) => [f, ins[i].value.trim()]));
+    upload(k, sec, list.map(f => ({ f, desc: desc.get(f) || '' })));
+  };
+}
 // files go up one by one, with how far each has got
-function upload(k, sec, list) {
+function upload(k, sec, items) {
   const out = sec.querySelector('[data-up]'), max = F.maxMb * 1048576;
-  const big = list.filter(f => f.size > max); if (big.length) toast(`${big.map(f => f.name).join(', ')}: over ${F.maxMb} MB — save a smaller copy and attach that.`, true);
-  const go = list.filter(f => f.size <= max); if (!go.length) return;
+  const big = items.filter(x => x.f.size > max); if (big.length) toast(`${big.map(x => x.f.name).join(', ')}: over ${F.maxMb} MB — save a smaller copy and attach that.`, true);
+  const go = items.filter(x => x.f.size <= max); if (!go.length) { out.hidden = true; out.innerHTML = ''; return; }
   uploading++; out.hidden = false;
   let i = 0;
   const next = () => {
     if (i >= go.length) { uploading--; out.hidden = true; toast(go.length === 1 ? 'Document attached' : `${go.length} documents attached`); reload(); return; }
-    const f = go[i++], x = new XMLHttpRequest();
+    const { f, desc } = go[i++], x = new XMLHttpRequest();
     x.open('POST', `${API}/evidence?kpi=${k.id}&name=${encodeURIComponent(f.name)}`);
     x.upload.onprogress = e => { if (e.lengthComputable) out.innerHTML = `Uploading ${esc(f.name)}${go.length > 1 ? ` (${i} of ${go.length})` : ''}… <progress max="100" value="${Math.round(100 * e.loaded / e.total)}"></progress> ${Math.round(100 * e.loaded / e.total)}% — keep this page open`; };
     x.onload = () => { if (x.status >= 400) { let m = 'The document could not be attached.'; try { m = JSON.parse(x.responseText).error || m; } catch { /* not JSON */ } toast(`${f.name}: ${m}`, true); } next(); };
     x.onerror = () => { toast(`${f.name}: the upload stopped. Check your connection and try again.`, true); next(); };
     out.textContent = `Uploading ${f.name}…`;
     x.setRequestHeader('Content-Type', 'application/octet-stream'); // some files (e.g. Outlook .msg) have no type of their own
+    if (desc) x.setRequestHeader('X-Evidence-Desc', encodeURIComponent(desc)); // what a photo or screenshot shows
     x.send(f);
   };
   next();

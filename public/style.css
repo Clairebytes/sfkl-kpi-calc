@@ -1865,3 +1865,16 @@ details.np-box[open] { display: block; background: var(--card); border: 1px soli
 .fx input::placeholder { color: #b9bcc1; letter-spacing: .05em; }
 .entry .fig-table td.fields .fx input, .or-edit .or-m .fx input { width: 100%; min-height: 34px; }
 .fig-table .fig { white-space: normal; }
+
+/* 10 Dec 2026: the rating & reward matrix in HR's template columns (+ Not Rated), and its wording editor on Scoring rules */
+table.sc-matrix th:nth-child(2), table.sc-matrix td:nth-child(2) { width: 15%; }
+table.sc-matrix th:nth-child(4), table.sc-matrix td:nth-child(4) { width: 16%; }
+.lw-form { margin-top: 16px; }
+table.lw-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.lw-table th, table.lw-table td { border: 1px solid var(--line); padding: 6px; text-align: left; vertical-align: top; }
+table.lw-table th { background: var(--orange-soft); font-size: 12px; }
+table.lw-table td:first-child { white-space: nowrap; width: 90px; }
+table.lw-table td:nth-child(2) { width: 16%; } table.lw-table td:nth-child(4) { width: 17%; }
+table.lw-table textarea { width: 100%; min-width: 120px; box-sizing: border-box; font: inherit; font-size: 13px; line-height: 1.4; resize: vertical; padding: 6px; }
+/* evidence: what a photo or screenshot shows */
+.ev-desc { display: block; font-size: 12.5px; color: var(--ink-2, #555); margin-top: 2px; }

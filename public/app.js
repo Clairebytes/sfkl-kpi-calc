@@ -15,6 +15,7 @@ const pct = n => `${Math.round(n * 100) / 100}%`;
 const KIND = { percent: '%', time: 'Time', count: 'Count', average: 'Average', availability: 'Availability', check: 'Yes / No', trend: 'Trend' };
 const SIGN = { '>=': '≥', '<=': '≤' };
 const fileSize = b => b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+// the source of a KPI's target: these kinds of file only (lib/targets.js). Evidence takes any kind of file (lib/evidence.js).
 const EV_ACCEPT = '.pdf,.jpg,.jpeg,.png,.gif,.webp,.heic,.xlsx,.xlsm,.xls,.csv,.docx,.doc,.txt,.pptx,.ppt,.msg,.eml,.zip';
 // '2026-12-01' → 'December 2026'
 const monthName = iso => iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : '';
@@ -79,19 +80,22 @@ const ICON = Object.fromEntries(Object.entries({
 }).map(([k, d]) => [k, `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`]));
 // the five SFKL performance levels, always shown with their words (not by colour alone)
 // hovering shows what the level means (the rating & reward matrix on the appraisal scorecard: /api/levels)
-let RATING_INFO = [];
+let RATING_INFO = [], RATING_NR = null; // RATING_NR: Not Rated (a provisional scorecard), worded by HR like the levels
+const loadLevels = () => api('/api/levels/all').then(x => { RATING_INFO = x.levels; RATING_NR = x.nr; });
 // the most one KPI can score, as a % of its weight (Users & access → Scoring rules; lib/scoring.js)
 let SCORE_CAP = 100;
 const capWords = c => (c || SCORE_CAP) > 100 ? `up to ${c || SCORE_CAP}% above the target` : 'max 100%';
-const levelTip = level => { const l = RATING_INFO.find(x => x.level === level); return l ? `Level ${l.level} (${l.range}): ${l.title}\n\n${l.meaning}\n\nMerit eligibility: ${l.merit}\nWhat follows: ${l.action}` : ''; };
+const levelTip = level => { const l = RATING_INFO.find(x => x.level === level); return l ? `Level ${l.level} (${l.range}): ${l.title}\n\n${l.meaning}\n\nMerit eligibility: ${l.merit}\nGovernance and career action: ${l.action}` : ''; };
 const ratingPill = r => r ? `<span class="rate r${r.level}" title="${esc(levelTip(r.level))}">L${r.level} · ${esc(r.label)}</span>` : '<span class="rate r0">Provisional — not final</span>';
 // the five levels on a scorecard: the scale (the person's own level marked; hover a level for what it means), then
 // "What each level means" with the full matrix — open on screen to read, always printed in full
-function levelsKey(levels, rating) {
+// (the columns of HR's scorecard template; HR words them on Users & access → Scoring rules), then Not Rated (provisional)
+function levelsKey(levels, rating, nr = RATING_NR) {
   const on = l => rating && rating.level === l.level;
   const rows = levels.map(l => `<tr class="${on(l) ? 'on' : ''}"><td><span class="rate r${l.level}">L${l.level}</span><div class="muted">${esc(l.range || `${l.min}+`)}</div></td>
-    <td><b>${esc(l.title || l.label)}</b>${on(l) ? ' <span class="pill ok">this scorecard</span>' : ''}<div>${esc(l.meaning || '')}</div></td><td>${esc(l.merit || '')}</td><td>${esc(l.action || '')}</td></tr>`).join('');
-  const table = `<table class="sc-matrix"><tr><th>Level &amp; score</th><th>What it means</th><th>Merit eligibility</th><th>What follows</th></tr>${rows}</table>`;
+    <td><b>${esc(l.title || l.label)}</b>${on(l) ? ' <span class="pill ok">this scorecard</span>' : ''}</td><td>${esc(l.meaning || '')}</td><td>${esc(l.merit || '')}</td><td>${esc(l.action || '')}</td></tr>`).join('')
+    + (nr && nr.meaning ? `<tr><td><span class="rate r0">NR</span><div class="muted">Not Rated</div></td><td><b>${esc(nr.title)}</b></td><td>${esc(nr.meaning)}</td><td>${esc(nr.merit || '')}</td><td>${esc(nr.action || '')}</td></tr>` : '');
+  const table = `<table class="sc-matrix"><tr><th>Level and score</th><th>Classification</th><th>Performance definition and standards</th><th>Merit eligibility</th><th>Mandatory governance and career action</th></tr>${rows}</table>`;
   return `<table class="sc-scale" aria-label="SFKL rating scale"><tr>${levels.map(l => `<td class="${on(l) ? 'on' : ''}" title="${esc(levelTip(l.level) || l.meaning || '')}"><span class="rate r${l.level}">L${l.level}</span> ${esc(l.label)}<small>${esc(l.range || `${l.min}${l.level === 5 ? ' and above' : '+'}`)}</small></td>`).join('')}</tr></table>
     ${levels.some(l => l.meaning) ? `<details class="sc-levels noprint"><summary>What each level (L1 – L5) means — see more</summary>
       <p class="muted">The Savanna Fibre 5-point performance rating &amp; reward matrix. ${rating ? `This scorecard is <b>Level ${rating.level}</b>, highlighted below.` : 'A level is given once the scorecard is final.'}</p>${table}</details>
@@ -1239,11 +1243,12 @@ function bindPersonEdit(roleId) {
 // one file sent to the server, reporting how much has gone up so far (fetch can't, so this uses XMLHttpRequest).
 // Errors read the same as send(): the server's own message, or a plain one when the answer isn't JSON.
 let uploading = 0; // files going up now: leaving the page would stop them
-function sendWithProgress(url, f, onProgress) {
+function sendWithProgress(url, f, onProgress, headers = {}) {
   return new Promise((ok, no) => {
     const x = new XMLHttpRequest();
     x.open('POST', url);
     x.setRequestHeader('Content-Type', 'application/octet-stream');
+    for (const [h, v] of Object.entries(headers)) x.setRequestHeader(h, v);
     x.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded, e.total); };
     x.onerror = () => no(new Error('Could not reach the server. Check the internet connection, then try again.'));
     x.onload = () => {
@@ -1258,6 +1263,23 @@ function sendWithProgress(url, f, onProgress) {
 // Evidence photos straight off a phone are 3–10 MB; made at most 1600 px wide as a JPEG they stay readable at a few hundred KB.
 // Anything else (PDF, Excel, Word…) is sent as it is. If the picture can't be read, or comes out no smaller, the original is sent.
 const EV_MAX_MB = 20; // same as MAX_MB in lib/evidence.js
+// evidence can be any kind of file, but a photo or screenshot must say what it shows (lib/evidence.js checks it too):
+// asked for each picture before anything is sent; Cancel leaves that picture out. Returns [{ f, desc }] in the order picked.
+const isPictureFile = f => /^image\//.test(f.type || '') || /\.(jpe?g|jfif|png|gif|webp|heic|heif|bmp|tiff?|avif)$/i.test(f.name || '');
+async function describePictures(files) {
+  const out = [];
+  for (const f of files) {
+    if (!isPictureFile(f)) { out.push({ f, desc: '' }); continue; }
+    let desc = '', again = false;
+    for (;;) {
+      desc = await ask(`What does this photo or screenshot show?\n\n${again ? 'A description is needed for every photo or screenshot. ' : ''}${f.name}: say what it shows and where it comes from, e.g. "NMS screen showing uptime for October" or "signed delivery note, 12 Nov".`, { input: desc || '', ok: 'Attach it' });
+      if (desc == null) { toast(`${f.name} was not attached (no description).`, true); break; }
+      desc = desc.trim(); if (desc) break; again = true;
+    }
+    if (desc) out.push({ f, desc: desc.slice(0, 500) });
+  }
+  return out;
+}
 async function shrinkPicture(f) {
   if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 400 * 1024) return f;
   try {
@@ -1333,10 +1355,10 @@ async function collectPanel(el, periodId, roleId, opts = {}) {
     const list = evOf(k), forAll = list.filter(e => !e.employee_id);
     const ext = n => ((String(n).match(/\.([a-z0-9]{1,5})$/i) || [])[1] || 'file').toUpperCase();
     const file = e => `<li><span class="ext" aria-hidden="true">${esc(ext(e.file_name))}</span>
-        <div class="ev-file"><a href="/api/evidence/${e.id}/file" target="_blank" rel="noopener">${esc(e.file_name)}</a>
+        <div class="ev-file"><a href="/api/evidence/${e.id}/file" target="_blank" rel="noopener">${esc(e.file_name)}</a>${e.description ? `<span class="ev-desc">${esc(e.description)}</span>` : ''}
           <span class="muted">${fileSize(e.size)} · added by ${esc(e.uploaded_by || '')}, ${new Date(e.uploaded_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div>
         <button class="ghost small rm" data-evdel="${e.id}" aria-label="Remove ${esc(e.file_name)}">Remove</button></li>`;
-    const attach = (who, word, lbl) => `<label class="btn small${who ? ' ghost' : ''}">📎 ${word}<input type="file" multiple data-ev="${k.id}" data-evp="${who}" accept="${EV_ACCEPT}" hidden aria-label="${lbl}"></label>`;
+    const attach = (who, word, lbl) => `<label class="btn small${who ? ' ghost' : ''}">📎 ${word}<input type="file" multiple data-ev="${k.id}" data-evp="${who}" hidden aria-label="${lbl}"></label>`;
     const without = s.people.filter(p => !forAll.length && !list.some(e => e.employee_id === p.id)).length;
     return `<div class="evid${list.length ? ' has' : ' none'}">
       <div class="ev-top">${k.tdoc ? '<span class="step-n">3</span>' : ''}<span class="ev-title">Evidence</span><span class="ev-why">The document each person's figures were taken from, so nobody has to guess them.</span>
@@ -1352,7 +1374,7 @@ async function collectPanel(el, periodId, roleId, opts = {}) {
       <div class="ev-all"><div class="ev-all-h"><b>One document for everyone in this role</b> <span class="muted">— e.g. a team report that has all their figures</span></div>
         ${forAll.length ? `<ul class="ev-list">${forAll.map(file).join('')}</ul>` : ''}
         <div class="ev-add">${attach('', 'Attach for everyone', `Attach one evidence document for everyone in this role, KPI ${k.no}`)}
-        <span class="muted">PDF, Excel, Word, PowerPoint, CSV, email, a photo or a .zip of several · up to ${EV_MAX_MB} MB each (photos are made smaller for you)</span></div></div></div>`;
+        <span class="muted">Any kind of file (PDF, Excel, Word, email, photo, screenshot…) · up to ${EV_MAX_MB} MB each. A photo or screenshot needs a short description of what it shows (photos are made smaller for you)</span></div></div></div>`;
   };
   // step 1 of each KPI: its source of target — the document its target comes from (lib/targets.js). From November 2026 the
   // figure boxes stay locked until it is attached; it then counts for every month until the JD or the target changes
@@ -1571,7 +1593,9 @@ async function collectPanel(el, periodId, roleId, opts = {}) {
   // evidence: a progress line under the button while each file goes up (a big file on a slow line takes a minute or more),
   // and every Attach button on the panel is switched off until it is done, so nobody clicks again thinking it is stuck
   el.querySelectorAll('[data-ev]').forEach(inp => inp.onchange = async e => {
-    const files = [...e.target.files], who = inp.dataset.evp;
+    const picked = [...e.target.files], who = inp.dataset.evp; e.target.value = '';
+    if (!picked.length) return;
+    const files = await describePictures(picked); // a photo or screenshot needs a description
     if (!files.length) return;
     const got = [], btns = [...el.querySelectorAll('[data-ev]')], line = document.createElement('div');
     line.className = 'ev-up'; line.setAttribute('role', 'status'); inp.closest('label').after(line);
@@ -1579,7 +1603,7 @@ async function collectPanel(el, periodId, roleId, opts = {}) {
     const mb = n => (n / 1048576).toFixed(1);
     busy(true); uploading++;
     try {
-      for (const [i, raw] of files.entries()) {
+      for (const [i, { f: raw, desc }] of files.entries()) {
         const of = files.length > 1 ? ` (${i + 1} of ${files.length})` : '';
         line.innerHTML = `<span>Getting ${esc(raw.name)} ready${of}…</span>`;
         const f = await shrinkPicture(raw);
@@ -1589,14 +1613,14 @@ async function collectPanel(el, periodId, roleId, opts = {}) {
           line.innerHTML = sent < total
             ? `<span>Uploading <b>${esc(f.name)}</b>${of}… ${pc}% · ${mb(sent)} of ${mb(total)} MB — keep this page open</span><progress max="100" value="${pc}"></progress>`
             : `<span>Saving <b>${esc(f.name)}</b>${of}…</span><progress max="100" value="100"></progress>`;
-        });
+        }, desc ? { 'X-Evidence-Desc': encodeURIComponent(desc) } : {});
         got.push(f.name);
       }
       const p = s.people.find(x => x.id === +who);
       toast(`Attached ${got.length === 1 ? got[0] : plural(got.length, 'file')} ${p ? `for ${p.name}` : 'for everyone in this role'}`);
     } catch (err) { fail(err); }
     uploading--; busy(false); line.remove();
-    if (got.length) again(); else e.target.value = '';
+    if (got.length) again();
   });
   // step 1: the source of target — one file, with a progress line while it goes up
   bindSrcChecks(el, again); // a scanned source document: the manager says whether it states the target
@@ -1876,7 +1900,7 @@ async function cardPage(periodId, roleId, empId, mine = null) {
         <tr><th>Role</th><td>${esc(s.role.name)}</td><th>Department</th><td>${esc(s.role.dept)}</td></tr>
         <tr><th>Staff no.</th><td>${esc(p.staff_no || '—')}</td><th>Reports to</th><td>${p.reports_to ? `${esc(p.reports_to.name)}${p.reports_to.role ? `<div class="muted">${esc(p.reports_to.role)}</div>` : ''}` : '—'}</td></tr>
         <tr><th>Rating</th><td colspan="3">${p.rating ? `<b>Level ${p.rating.level} of 5 — ${esc(p.rating.label)}</b>${p.rating.rounded != null && Math.abs(p.rating.rounded - p.earned) > 0.004 ? ` <span class="muted">· total ${n1(p.earned)} rounded to ${p.rating.rounded}%</span>` : ''}${(() => { const l = s.levels.find(x => x.level === p.rating.level);
-            return l && l.meaning ? `<div class="sc-mean">${esc(l.meaning)}</div><div class="muted">Merit eligibility: ${esc(l.merit)} · What follows: ${esc(l.action)}</div>` : ''; })()}`
+            return l && l.meaning ? `<div class="sc-mean">${esc(l.meaning)}</div><div class="muted">Merit eligibility: ${esc(l.merit)}<br>Governance and career action: ${esc(l.action)}</div>` : ''; })()}`
           : p.locked ? `Not final — 🔒 the role is locked: its JD ${esc(p.locked.replace(/^it /, ''))}. A corrected JD has to be uploaded first`
         : p.srcGap ? `Not final — the source of target is not uploaded for ${plural(p.srcGap, 'KPI')}, so this scorecard can't be filled in yet`
           : p.complete && waitWhy(p.comments) ? `Not final — every figure is in (${n1(p.earned)} / 100); ${esc(waitWhy(p.comments))} below`
@@ -1887,7 +1911,7 @@ async function cardPage(periodId, roleId, empId, mine = null) {
         ${rows}
         <tr class="tot"><td colspan="7">Total points</td><td class="num">${n1(p.earned)}</td></tr>
       </table>
-      ${levelsKey(s.levels, p.rating)}
+      ${levelsKey(s.levels, p.rating, s.notRated || RATING_NR)}
       ${(() => { // the documents behind this person's figures (those for everyone in the role, and their own), KPI by KPI —
         // including the KPIs with none yet, by name; a KPI counted by a system needs no document
         const ev = (s.evidence || []).filter(e => !e.employee_id || e.employee_id === p.id);
@@ -1897,7 +1921,7 @@ async function cardPage(periodId, roleId, empId, mine = null) {
           <ul class="ev-list">${s.kpis.map(k => `<li><span class="ev-k">${k.no}. ${esc(k.name)}</span>${has(k)
             // an employee is told only that there is evidence: the files are for managers, HR and auditors
             ? !ev.some(e => e.kpi_id === k.id && !e.hidden) ? '<span class="ev-yes">✓ Evidence attached</span>'
-            : ev.filter(e => e.kpi_id === k.id && !e.hidden).map(e => `<a href="/api/evidence/${e.id}/file" target="_blank" rel="noopener">${esc(e.file_name)}</a>`).join(', ')
+            : ev.filter(e => e.kpi_id === k.id && !e.hidden).map(e => `<a href="/api/evidence/${e.id}/file" target="_blank" rel="noopener">${esc(e.file_name)}</a>${e.description ? ` <span class="muted">(${esc(e.description)})</span>` : ''}`).join(', ')
             : auto(k) ? '<span class="muted">Counted by the system — no document needed</span>'
             : '<span class="ev-none">✕ No evidence attached</span>'}</li>`).join('')}</ul></div>`;
       })()}
@@ -2060,7 +2084,7 @@ function ownAnswers(a) {
     const fs = a.files.filter(f => f.kpi_id === k.id), note = a.figures.find(f => f.measure_id === k.measures[0]?.id)?.note;
     return `<tr><td><b>${k.no}. ${esc(k.name)}</b>${k.target ? `<div class="muted">Target ${esc(k.target)}</div>` : ''}</td>
       <td>${k.measures.map(m => `<div>${k.measures.length > 1 ? `<span class="muted">${esc(m.name)}:</span> ` : ''}${fig(m, a.figures.find(f => f.measure_id === m.id))}</div>`).join('')}${note ? `<div class="muted">“${esc(note)}”</div>` : ''}</td>
-      <td>${fs.map(f => `<div><a href="/api/evidence/${f.id}/file" target="_blank" rel="noopener">${esc(f.file_name)}</a></div>`).join('') || '<span class="muted">none</span>'}</td></tr>`;
+      <td>${fs.map(f => `<div><a href="/api/evidence/${f.id}/file" target="_blank" rel="noopener">${esc(f.file_name)}</a>${f.description ? `<span class="ev-desc">${esc(f.description)}</span>` : ''}</div>`).join('') || '<span class="muted">none</span>'}</td></tr>`;
   }).join('');
   return `<table class="tt"><tr><th>KPI (as it reads now)</th><th>Their figure</th><th>Documents</th></tr>${rows}</table>`;
 }
@@ -3454,7 +3478,7 @@ function cyGroups(roles, period, cells, heads, after = () => '') {
 }
 // an evidence file as the monthly figures page shows it: its type, its name (opens it), size, who added it and when
 const cyFile = e => `<li><span class="ext" aria-hidden="true">${esc(((String(e.file_name).match(/\.([a-z0-9]{1,5})$/i) || [])[1] || 'file').toUpperCase())}</span>
-  <div class="ev-file"><a href="/api/evidence/${e.id}/file" target="_blank" rel="noopener">${esc(e.file_name)}</a>
+  <div class="ev-file"><a href="/api/evidence/${e.id}/file" target="_blank" rel="noopener">${esc(e.file_name)}</a>${e.description ? `<span class="ev-desc">${esc(e.description)}</span>` : ''}
     <span class="muted">${e.size ? `${fileSize(e.size)} · ` : ''}added by ${esc(e.by || '')}${e.at ? `, ${new Date(e.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}${e.whole_role ? ' · <b>for everyone in this role</b>' : ''}</span></div></li>`;
 // ---------- the source of a KPI's target, checked against the source documents (lib/srcdocs.js) ----------
 // One line (what the check found) and, folded under it, each document the JD names: is it uploaded, the same version, is each
@@ -3774,7 +3798,7 @@ async function cyPre(head, tabs, lead, dept, href) {
         <td>${k.measures.map(m => `<div class="cy-m"><b>${esc(m.name)}</b><div class="muted">type: ${esc(m.fill)}${m.target ? ` · goal ${esc(m.target)}` : ''}${m.status !== 'Agreed' ? ` · <span class="pill warn">${esc(m.status === 'Suggested' ? 'calculation to agree' : m.status)}</span>` : ''}</div></div>`).join('') || '<span class="muted">No calculation yet</span>'}</td>
         <td>${k.from ? `${esc(k.from)}${k.source ? `<div class="muted">${esc(k.source)}</div>` : ''}` : '<span class="pill warn">Not answered yet</span>'}
           ${k.sheet ? `<div class="cy-file">📊 <a href="/api/sources/${k.sheet.id}/file">${esc(k.sheet.file_name)}</a> <span class="muted">the Excel sheet</span></div>` : ''}
-          ${openP ? (k.files && k.files.length ? `<div class="cy-files"><b>Files uploaded for ${esc(openP.label)}</b><ul>${k.files.map(f => `<li>📎 <a href="/api/evidence/${f.id}/file" target="_blank" rel="noopener">${esc(f.file_name)}</a>
+          ${openP ? (k.files && k.files.length ? `<div class="cy-files"><b>Files uploaded for ${esc(openP.label)}</b><ul>${k.files.map(f => `<li>📎 <a href="/api/evidence/${f.id}/file" target="_blank" rel="noopener">${esc(f.file_name)}</a>${f.description ? ` <span class="muted">(${esc(f.description)})</span>` : ''}
               <span class="muted">${f.person ? esc(f.person) : 'everyone in the role'} · ${fileSize(f.size)} · ${esc(f.by || '')}</span></li>`).join('')}</ul></div>`
             : `<div class="muted cy-files">No file uploaded yet for ${esc(openP.label)}</div>`) : ''}
           ${k.evidence ? `<div class="muted">Evidence the JD asks for: ${esc(k.evidence)}</div>` : ''}</td></tr>`).join('')}
@@ -4412,7 +4436,7 @@ function enter() {
   if (next && /^\/own\/[A-Za-z0-9_-]{20,}$/.test(next) && !ME.preview) { location.replace(next); return; }
   const b = document.body;
   // what each rating level means, for the hover text on every rating pill (loaded once; a page drawn before it arrives just has no hover)
-  if (!RATING_INFO.length) api('/api/levels').then(l => { RATING_INFO = l; }).catch(() => {});
+  if (!RATING_INFO.length) loadLevels().catch(() => {});
   // clear whatever was in the middle (e.g. the sign-in form) before the frame shows, so it never flashes inside the app
   if (b.classList.contains('auth')) $('#view').innerHTML = '';
   b.className = '';
@@ -4491,7 +4515,7 @@ const CAN_TABLE = [
   ['Write comments B, C, D (only the line manager — not HR or managers further up)', 'People who report straight to them', 'People who report straight to them', 'People who report straight to them', 'People who report straight to them', '—'],
   ['Sign scorecards (employee and line manager first, HR last)', 'As HR; their own; as line manager', 'As HR; their own; as line manager', 'Their own; as line manager', 'Their own; as line manager', 'Their own'],
   ['People, reporting lines, staff list import, months', '✓', '✓', '—', '—', '—'],
-  ['Scoring rules: the rating bands and the cap on one KPI', '✓', '✓', '—', '—', '—'],
+  ['Scoring rules: the rating bands, the cap on one KPI, and what each level means', '✓', '✓', '—', '—', '—'],
   ['Users & access (add accounts, reset passwords, turn access off), activity log', '✓', '✓', '—', '—', '—'],
   ['Preview as: see the screens as someone else would (read-only)', '✓', '✓ (not as HR)', '—', '—', '—'],
   ['Administrator accounts, sign-in settings, database copy', '✓', '—', '—', '—', '—']
@@ -4499,7 +4523,7 @@ const CAN_TABLE = [
 // Users & access → Scoring rules (lib/scoring.js): the rating bands (lowest whole % of each level) and the cap on one KPI.
 // Internal Audit's brief: "Bands and cap are settings, not hard-coded." A change counts for months still open.
 async function scoringTab(head, tabs) {
-  const sc = await api('/api/scoring'), edit = can.hr();
+  const [sc, li] = await Promise.all([api('/api/scoring'), api('/api/levels/info')]), edit = can.hr();
   const rows = sc.levels.map((l, i) => `<tr><td><span class="rate r${l.level}">L${l.level}</span></td>
     <td>${edit ? `<input name="label${l.level}" value="${esc(l.label)}" maxlength="40" aria-label="Level ${l.level} name">` : esc(l.label)}</td>
     <td class="num">${edit && l.level !== 1 ? `<input name="min${l.level}" type="number" min="1" max="100" step="1" value="${l.min}" class="sr-min" aria-label="Level ${l.level} lowest score"> %` : `${l.min} %`}</td>
@@ -4515,7 +4539,9 @@ async function scoringTab(head, tabs) {
       <label class="field">Cap ${edit ? `<span class="sr-cap"><input name="cap" type="number" min="${sc.capMin}" max="${sc.capMax}" step="1" value="${sc.cap}" style="width:90px"> %</span>` : `<b>${sc.cap}%</b>`}</label>
       ${edit ? `<div class="row"><button>Save scoring rules</button><button type="button" class="ghost" id="srReset">Put back the SFKL defaults</button>
         <span class="muted">Defaults: ${sc.defaults.levels.map(l => `L${l.level} ${l.min}+`).join(' · ')}, cap ${sc.defaults.cap}%</span></div>` : '<p class="muted">Only HR and administrators change these.</p>'}
-    </form>`;
+    </form>
+    ${levelWordsForm(sc, li, edit)}`;
+  bindLevelWords(li, edit);
   if (!edit) return;
   const f = $('#srF'), val = n => f.elements.namedItem(n);
   const read = () => ({ cap: +val('cap').value, levels: sc.levels.map(l => ({ level: l.level, label: val(`label${l.level}`).value, min: l.level === 1 ? 0 : +val(`min${l.level}`).value })) });
@@ -4526,6 +4552,30 @@ async function scoringTab(head, tabs) {
   $('#srReset').onclick = async () => {
     if (!await ask(`Put back the SFKL default bands (${sc.defaults.levels.map(l => `L${l.level} ${l.min}+`).join(', ')}) and a ${sc.defaults.cap}% cap?`, { ok: 'Put back the defaults', danger: false })) return;
     try { await api('/api/scoring', { method: 'PUT', body: { cap: sc.defaults.cap, levels: sc.defaults.levels } }); SCORE_CAP = sc.defaults.cap; RATING_INFO = []; toast('Defaults put back'); route(); } catch (err) { fail(err); }
+  };
+}
+// 3. What each level means: the rating & reward matrix on every scorecard and in Help, a row per level plus Not Rated,
+// in the columns of HR's scorecard template. It is only wording: which score gives which level is the bands above.
+const LW_FIELDS = [['title', 'Classification', 2], ['meaning', 'Performance definition and standards', 4], ['merit', 'Merit eligibility', 2], ['action', 'Mandatory governance and career action', 4]];
+function levelWordsForm(sc, li, edit) {
+  const rowOf = k => { const l = sc.levels.find(x => String(x.level) === k), w = li.info[k];
+    const head = k === 'nr' ? '<span class="rate r0">NR</span><div class="muted">Not Rated</div>' : `<span class="rate r${k}">L${k}</span><div class="muted">${esc(l ? l.range : '')}</div>`;
+    return `<tr><td>${head}</td>${LW_FIELDS.map(([f, label, rows]) => `<td>${edit ? `<textarea name="lw_${k}_${f}" rows="${rows}" maxlength="${li.fields[f]}" aria-label="${k === 'nr' ? 'Not Rated' : `Level ${k}`}: ${label}">${esc(w[f])}</textarea>` : esc(w[f])}</td>`).join('')}</tr>`; };
+  return `<form class="panel sr-form lw-form" id="lwF">
+      <h2>3. What each level means</h2>
+      <p class="muted">The rating &amp; reward matrix everyone sees on their scorecard and in Help. This is the wording only; the score that gives each level is set in 1. Rating bands. A change shows on every scorecard straight away, closed months included.</p>
+      <div class="wrap"><table class="lw-table"><tr><th>Level and score</th>${LW_FIELDS.map(([, label]) => `<th>${label}</th>`).join('')}</tr>${['5', '4', '3', '2', '1', 'nr'].map(rowOf).join('')}</table></div>
+      ${edit ? `<div class="row"><button>Save the wording</button><button type="button" class="ghost" id="lwReset">Put back HR's template wording</button></div>` : '<p class="muted">Only HR and administrators change this.</p>'}
+    </form>`;
+}
+function bindLevelWords(li, edit) {
+  const f = $('#lwF'); if (!f || !edit) return;
+  const read = () => Object.fromEntries(['5', '4', '3', '2', '1', 'nr'].map(k => [k, Object.fromEntries(LW_FIELDS.map(([x]) => [x, f.elements.namedItem(`lw_${k}_${x}`).value]))]));
+  const save = async (info, msg) => { await api('/api/levels/info', { method: 'PUT', body: { info } }); RATING_INFO = []; RATING_NR = null; await loadLevels().catch(() => {}); toast(msg); route(); };
+  f.onsubmit = async e => { e.preventDefault(); try { await save(read(), 'Saved: the new wording shows on every scorecard'); } catch (err) { fail(err); } };
+  $('#lwReset').onclick = async () => {
+    if (!await ask('Put back HR\'s template wording?\n\nThe classification, definition, merit eligibility and governance action of every level (and Not Rated) go back to the wording in HR\'s scorecard template. The bands do not change.', { ok: 'Put back the template wording', danger: false })) return;
+    try { await save(li.defaults, 'HR\'s template wording put back'); } catch (err) { fail(err); }
   };
 }
 const ago = iso => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
@@ -4896,9 +4946,9 @@ function helpPage() {
       + note("Performance data is confidential — only HR, admins and each person's own manager can see it. Scores use the five SFKL performance levels, always shown with their words.");
   }
   // the rating levels, for everyone (the rating & reward matrix)
-  const levels = () => RATING_INFO.length ? `<section class="card"><h2>The rating levels (L1 – L5)</h2><p class="muted">Every final scorecard gets one of these five levels from its total score.</p>${levelsKey(RATING_INFO, null).replace('<details class="sc-levels noprint">', '<details class="sc-levels noprint" open>')}</section>` : '';
+  const levels = () => RATING_INFO.length ? `<section class="card"><h2>The rating levels (L1 – L5)</h2><p class="muted">Every final scorecard gets one of these five levels from its total score.${can.hr() && !personal() ? ' <a href="#users/scoring">Change the wording or the bands →</a>' : ''}</p>${levelsKey(RATING_INFO, null).replace('<details class="sc-levels noprint">', '<details class="sc-levels noprint" open>')}</section>` : '';
   const draw = () => { $('#view').innerHTML = (personal() ? myHead('Help &amp; guide', 'help', lead) : pageHead('Help &amp; guide', lead)) + body + levels(); };
-  if (!RATING_INFO.length) return api('/api/levels').then(l => { RATING_INFO = l; draw(); }).catch(draw);
+  if (!RATING_INFO.length) return loadLevels().then(draw).catch(draw);
   draw();
   return Promise.resolve();
 }

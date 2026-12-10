@@ -71,7 +71,7 @@ app.get(/^\/own\/[A-Za-z0-9_-]{20,}$/, (req, res) => { res.setHeader('Cache-Cont
 const ownSend = fn => (req, res) => { res.setHeader('Cache-Control', 'no-store'); try { res.json(fn(req) || { ok: true }); } catch (e) { res.status(e.status || 400).json({ error: plain(e), signIn: e.signIn, other: e.other, jd: e.jd }); } };
 app.get('/api/own/:token', ownSend(req => ownForms.form(req.params.token, req.user)));
 app.put('/api/own/:token/figures', ownSend(req => ownForms.saveFigures(req.params.token, req.body || {}, req.user)));
-app.post('/api/own/:token/evidence', express.raw({ type: '*/*', limit: `${evidence.MAX_MB + 1}mb` }), ownSend(req => ownForms.addFile(req.params.token, req.query, req.body, req.user)));
+app.post('/api/own/:token/evidence', express.raw({ type: '*/*', limit: `${evidence.MAX_MB + 1}mb` }), ownSend(req => ownForms.addFile(req.params.token, req.query, req.body, req.user, req.get('x-evidence-desc'))));
 app.delete('/api/own/:token/evidence/:id', ownSend(req => { ownForms.removeFile(req.params.token, req.params.id, req.user); }));
 app.get('/api/own/:token/evidence/:id/file', (req, res) => {
   try {
@@ -498,7 +498,8 @@ app.post('/api/myfigures/open', wrap((req, res) => res.json(ownForms.selfOpen(re
 app.post('/api/own-review', wrap((req, res) => res.json(ownForms.review(req.user, req.body || {}))));
 // evidence: the document a KPI's figures were taken from, attached on the monthly figures page
 app.post('/api/evidence', express.raw({ type: '*/*', limit: `${evidence.MAX_MB + 1}mb` }), (req, res) => {
-  try { res.json(evidence.add(req.query, req.body, req.user.name)); } catch (e) { res.status(400).json({ error: plain(e) }); }
+  // any kind of file; a photo or screenshot comes with a description of what it shows (header X-Evidence-Desc, URL-encoded)
+  try { res.json(evidence.add(req.query, req.body, req.user.name, req.get('x-evidence-desc'))); } catch (e) { res.status(400).json({ error: plain(e) }); }
 });
 app.get('/api/evidence/:id/file', (req, res) => {
   try {
@@ -554,6 +555,10 @@ app.get('/api/targets/:id/file', (req, res) => {
 app.delete('/api/targets/:id', wrap((req, res) => { targets.remove(+req.params.id, req.user.name); res.json({ ok: true }); }));
 // what each rating level means (the rating & reward matrix), for the hover text on every rating
 app.get('/api/levels', (req, res) => res.json(month.levelsOut()));
+// the five levels with their wording, and Not Rated (provisional); HR changes the wording on Scoring rules (lib/scoring.js)
+app.get('/api/levels/all', (req, res) => res.json({ levels: month.levelsOut(), nr: month.notRated() }));
+app.get('/api/levels/info', (req, res) => res.json(require('./lib/scoring').getInfo()));
+app.put('/api/levels/info', wrap((req, res) => res.json(require('./lib/scoring').saveInfo(req.body || {}))));
 // scoring rules: the rating bands and the cap (lib/scoring.js) — they count for months still open
 app.get('/api/scoring', (req, res) => res.json(require('./lib/scoring').get()));
 app.put('/api/scoring', wrap((req, res) => res.json(require('./lib/scoring').save(req.body || {}))));
