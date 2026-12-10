@@ -2922,8 +2922,9 @@ function mgrSteps(r, { p, lbl, missing, k, c, setup, deptHash, src, cm }) {
   if (r.teamSize && p) {
     steps.push({ tag: 'Step 1', title: 'Sources of target',
       how: src.needed ? 'Upload the SOP, SLA or policy each target comes from (once, for everyone). Then on each KPI pick the document and write the section, e.g. <b>IT SOP v1.8, section 3.1.1</b>. The system checks that the section states the target. A KPI\'s figures open once it has one.'
-        : `Not needed for ${lbl}: sources of target are needed from November 2026.`,
-      state: !src.needed ? 'na' : src.ok >= src.of ? 'done' : 'todo',
+        : src.month ? `Nothing to do yet: no one in your team has a role with KPIs. Once HR links each person to their JD, every KPI will need its source of target here.`
+        : `Not needed for ${lbl}: sources of target are needed from ${monthName(src.from)}.`,
+      state: !src.needed ? (src.month ? 'wait' : 'na') : src.ok >= src.of ? 'done' : 'todo',
       facts: src.needed ? [`<b>${src.ok}</b> of ${plural(src.of, 'KPI')} have their source`] : [],
       go: src.needed && open ? [['#srcdocs', 'Upload documents', 1], [`#team/figures/${P}/all`, 'Pick the source on each KPI']] : [] });
     steps.push({ tag: 'Step 2', title: 'Figures & evidence',
@@ -2939,11 +2940,11 @@ function mgrSteps(r, { p, lbl, missing, k, c, setup, deptHash, src, cm }) {
       go: [[`#team/scores/${P}`, cm.needed && open ? 'Write comments & see scores' : 'See scores']] });
   }
   if (!steps.length) return '';
-  const word = { done: '✓ Done', todo: 'To do', bad: 'Needs you', na: 'Not needed' };
+  const word = { done: '✓ Done', todo: 'To do', bad: 'Needs you', na: 'Not needed', wait: 'Not yet' };
   return `<section class="mh-steps" aria-label="How the month works, step by step">
     <div class="mh-section-head"><h2>How it works, step by step</h2><span class="muted">${p ? lbl : ''} · set-up once, then steps 1–3 every month</span></div>
     <ol class="ms-list">${steps.map(s => `<li class="ms ms-${s.state}">
-      <div class="ms-top"><span class="ms-tag">${s.tag}</span><span class="pill ${s.state === 'done' ? 'ok' : s.state === 'bad' ? 'bad' : s.state === 'na' ? 'plain' : 'warn'}">${word[s.state]}</span></div>
+      <div class="ms-top"><span class="ms-tag">${s.tag}</span><span class="pill ${s.state === 'done' ? 'ok' : s.state === 'bad' ? 'bad' : s.state === 'na' || s.state === 'wait' ? 'plain' : 'warn'}">${word[s.state]}</span></div>
       <h3>${s.title}</h3><p class="ms-how">${s.how}</p>
       ${s.facts.filter(Boolean).length ? `<ul class="ms-facts">${s.facts.filter(Boolean).map(f => `<li>${f}</li>`).join('')}</ul>` : ''}
       ${s.go.length ? `<div class="ms-go">${s.go.map(([h, t, ghost]) => `<a class="btn small${ghost ? ' ghost' : ''}" href="${h}"${/figures/.test(h) ? ' data-figtab="figures"' : ''}${/^Write comments/.test(t) ? ' data-stabgo="pending"' : ''}>${t} →</a>`).join('')}</div>` : ''}</li>`).join('')}</ol></section>`;

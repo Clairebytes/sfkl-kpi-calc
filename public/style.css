@@ -1636,7 +1636,7 @@ a.fig-dept.done { opacity: .8; }
 .ms { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--amber); border-radius: var(--r); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
 .ms.ms-done { border-top-color: var(--green); }
 .ms.ms-bad { border-top-color: var(--danger); }
-.ms.ms-na { border-top-color: var(--line-2); opacity: .8; }
+.ms.ms-na, .ms.ms-wait { border-top-color: var(--line-2); opacity: .8; }
 .ms-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .ms-tag { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--orange-dark); }
 .ms h3 { margin: 0; font-size: 16px; }
