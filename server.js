@@ -5,7 +5,7 @@ const path = require('path');
 const express = require('express');
 const ExcelJS = require('exceljs');
 const { db, getSetting, setSetting, FILE } = require('./lib/db');
-const { scan, resuggest, addSuggestions } = require('./lib/sync');
+const { scan, resuggest, addSuggestions, useJdFormula } = require('./lib/sync');
 const { checkAll } = require('./lib/check');
 const { scoreRule } = require('./lib/suggest');
 const { buildWorkbook } = require('./lib/export');
@@ -207,11 +207,10 @@ app.get('/api/role/:id', wrap((req, res) => {
     k.measures = ms.all(k.id).map(m => ({ ...m, rule: scoreRule(m), changed: m.status !== 'Suggested' && m.suggested_for !== k.target }));
     k.status = sources.status(k, k.measures, k.source_id ? sources.byId(k.source_id) : null);
     // the formula(s) in the JD's Measurement column, and whether the calculation follows them (lib/formula.js)
-    const jd = require('./lib/formula').measuresFrom(k), norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    const follows = f => k.measures.some(m => norm(m.numerator) === norm(f.numerator) && norm(m.denominator) === norm(f.denominator) && m.direction === f.direction && +m.target === +f.target
-      && require('./lib/formula').isInverse(m) === require('./lib/formula').isInverse(f));
-    k.jdFormula = jd.length ? { formulas: jd.map(f => ({ name: f.name, formula: f.formula, direction: f.direction, target: f.target, unit: f.unit })), follows: jd.every(follows),
-      hasResults: !!db.prepare('SELECT 1 FROM results r JOIN measures m ON m.id = r.measure_id WHERE m.kpi_id = ? LIMIT 1').get(k.id) } : null;
+    const fm = require('./lib/formula'), jd = fm.measuresFrom(k);
+    // open: figures entered in a month still open (switching means entering them again); closed months keep their saved scorecards
+    k.jdFormula = jd.length ? { formulas: jd.map(f => ({ name: f.name, formula: f.formula, direction: f.direction, target: f.target, unit: f.unit })), follows: fm.follows(k, k.measures, jd),
+      open: db.prepare('SELECT COUNT(*) n FROM results r JOIN measures m ON m.id = r.measure_id JOIN periods p ON p.id = r.period_id WHERE m.kpi_id = ? AND p.closed = 0').get(k.id).n } : null;
   }
   const jc = db.prepare('SELECT jd_check FROM roles WHERE id = ?').get(role.id).jd_check; // the JD against HR's template (lib/jdcheck.js)
   for (const k of kpis) k.src = srcdocs.checkKpi(k); // its "Source of target" checked against the source documents
@@ -338,6 +337,8 @@ app.delete('/api/measure/:id', wrap((req, res) => {
 }));
 
 app.post('/api/kpi/:id/resuggest', wrap((req, res) => { resuggest(+req.params.id); res.json({ ok: true }); }));
+// work the KPI out with its JD's formula from now on (old figures stay with the old calculation; lib/sync.js useJdFormula)
+app.post('/api/kpi/:id/jdformula', wrap((req, res) => res.json({ ok: true, ...useJdFormula(+req.params.id) })));
 
 app.post('/api/role/:id/agree', wrap((req, res) => {
   // calculations HR marked "Not agreed" stay with the manager until they are changed

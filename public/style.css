@@ -865,7 +865,7 @@ button.kdot:focus-visible { outline: 2px solid var(--orange); outline-offset: 2p
 .fig-table tbody tr:last-child td { border-bottom: 0; }
 /* the same column widths in every measure's table, so they line up down the page */
 .entry table.fig-table { table-layout: fixed; }
-.fig-table th:nth-child(1) { width: 200px; } .fig-table th:nth-child(2) { width: 270px; } .fig-table th:nth-child(4) { width: 150px; } .fig-table th:nth-child(5) { width: 170px; }
+.fig-table th:nth-child(1) { width: 200px; } .fig-table th:nth-child(2) { width: 390px; } .fig-table th:nth-child(4) { width: 150px; } .fig-table th:nth-child(5) { width: 170px; }
 .fig-table td.who, .fig-table td.src { min-width: 0; } .fig-table td.who b { overflow-wrap: anywhere; }
 .entry .fig-table td.fields input { width: 96px; } .entry .fig-table input.ev { min-width: 0; }
 .fig-table td.acts .row { flex-wrap: wrap; } .fig-table td.st .pill { white-space: normal; }
@@ -1856,3 +1856,12 @@ details.np-box[open] { display: block; background: var(--card); border: 1px soli
 .iss-box h3 { margin: 0 0 4px; }
 .iss-list { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
 .iss-list .count, #dIss .count { margin-left: 6px; font-weight: 700; }
+
+/* figure boxes laid out like the JD's formula: [ ____ ] ÷ [ ____ ] × 100, the words for each box greyed under it */
+.fx { display: inline-flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; white-space: normal; }
+.fx-box { display: flex; flex-direction: column; gap: 3px; width: 118px; }
+.fx .fx-op { line-height: 34px; color: var(--ink-2); font-weight: 600; white-space: nowrap; }
+.fx-w { font-size: 11.5px; line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.fx input::placeholder { color: #b9bcc1; letter-spacing: .05em; }
+.entry .fig-table td.fields .fx input, .or-edit .or-m .fx input { width: 100%; min-height: 34px; }
+.fig-table .fig { white-space: normal; }

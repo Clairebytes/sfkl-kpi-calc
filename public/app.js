@@ -903,6 +903,19 @@ const targetOf = m => `${SIGN[m.direction] || ''} ${m.target ?? '?'}${m.unit ===
 const isPct = m => m.unit === '%' || m.kind === 'percent' || m.kind === 'availability';
 // "100% − (A ÷ B) × 100" in the JD: the count typed in is the problems (lib/formula.js isInverse)
 const isInv = m => /^\s*100\s*%?\s*[−–-]\s*\(/.test((m && m.formula) || '');
+// two boxes (count and "out of") for shares and trends, and for an average the JD writes as A ÷ B
+const twoOf = m => ['percent', 'trend'].includes(m.kind) || (m.kind === 'average' && !!String(m.denominator || '').trim());
+// the figure boxes laid out like the formula, e.g. [ ____ ] ÷ [ ____ ] × 100, with the words for each box (from the JD) greyed under it
+function fxBoxes(m, two, v = {}, lbl = '', extra = '') {
+  const box = (f, words, hint, ph = '______') => `<label class="fx-box"><input data-f="${f}" type="number" step="any" inputmode="decimal" placeholder="${ph}" aria-label="${esc(lbl ? `${lbl}: ` : '')}${esc(words || hint)}" value="${v[f] ?? ''}"${extra}><span class="fx-w"${words ? ` title="${esc(words)}"` : ''}>${esc(words || hint)}</span></label>`;
+  const op = t => `<span class="fx-op">${t}</span>`;
+  if (!two) return `<div class="fx">${m.kind === 'check' ? box('value', '', '1 = yes, 0 = no', '1 or 0') : box('value', m.numerator, 'the figure')}${m.kind !== 'check' && m.unit ? op(esc(m.unit)) : ''}</div>`;
+  const inv = isInv(m), times = inv || isPct(m);
+  return `<div class="fx">${inv ? op('100 −&nbsp;(') : ''}${box('numerator', m.numerator, 'count')}${op('÷')}${box('denominator', m.denominator, 'total')}${inv ? op(')') : ''}${times ? op('× 100') : ''}</div>`;
+}
+// a saved "count out of total" written the same way: 12 ÷ 15 × 100
+const fxText = (m, num, den) => { const inv = isInv(m), times = inv || isPct(m);
+  return `${inv ? '100 − (' : ''}<b>${n1(num)}</b> <span class="muted">÷</span> <b>${n1(den)}</b>${inv ? ')' : ''}${times ? ' <span class="muted">× 100</span>' : ''}`; };
 // the saved figure (r) is already the person's own figure from their form (o): it was approved, or typed in the same
 const sameAsOwn = (r, o) => !!r && !!o && o.value != null && Math.abs((r.value ?? NaN) - o.value) < 1e-9
   && (o.denominator == null || (r.numerator === o.numerator && r.denominator === o.denominator));
@@ -957,8 +970,10 @@ function kpiCard(k, manual) {
       ${k.jdFormula ? (k.jdFormula.follows ? '<div class="line"><span class="lbl"></span><span class="muted">✓ Worked out with the formula in the JD\'s Measurement column.</span></div>'
         : `<div class="hint warn jd-f"><b>⚠ This calculation does not follow the JD's formula.</b> The JD's Measurement column says:
           <ul>${k.jdFormula.formulas.map(f => `<li><b>${esc(f.name)}</b>: ${esc(f.formula)} <span class="muted">· target ${targetOf(f)}</span></li>`).join('')}</ul>
-          ${!can.hr() ? '<span class="muted">HR can switch it to the JD\'s formula.</span>' : k.jdFormula.hasResults ? '<span class="muted">Figures are already entered for this KPI, so it can\'t be switched automatically — change the measures by hand in "Details &amp; edit".</span>'
-            : `<button class="small" data-act="jdformula" data-id="${k.id}">Use the JD's formula</button> <span class="muted">Replaces this KPI's measures with the JD's formula (to agree again).</span>`}</div>`) : ''}
+          ${!can.hr() ? '<span class="muted">HR can switch it to the JD\'s formula.</span>'
+            : `<button class="small" data-act="jdformula" data-id="${k.id}" data-open="${k.jdFormula.open}">Use the JD's formula</button> <span class="muted">${k.jdFormula.open
+              ? `${k.jdFormula.open} figure${k.jdFormula.open === 1 ? ' is' : 's are'} already entered for this KPI in a month that is still open, so it was not switched by itself. Switching means entering ${k.jdFormula.open === 1 ? 'it' : 'them'} again with the JD's formula.`
+              : 'Works this KPI out with the JD\'s formula from now on.'} Closed months keep their scorecards as they were.</span>`}</div>`) : ''}
     </div>
     ${sourceBar(k)}
     <details class="more" data-kpi="${k.id}"${open ? ' open' : ''}><summary>Details &amp; edit</summary>
@@ -1115,7 +1130,11 @@ async function act(a, id, roleId) {
     }
     if (a === 'del') { if (!await ask('Delete this measure?')) return; await api(`/api/measure/${id}`, { method: 'DELETE' }); editing = null; }
     if (a === 'add') await api(`/api/kpi/${id}/measure`, { method: 'POST' });
-    if (a === 'jdformula') { if (!await ask('Replace this KPI\'s measures with the formula from its JD? They will need agreeing again.')) return; await api(`/api/kpi/${id}/resuggest`, { method: 'POST' }); }
+    if (a === 'jdformula') {
+      const open = +(document.querySelector(`[data-act="jdformula"][data-id="${id}"]`) || { dataset: {} }).dataset.open || 0;
+      if (!await ask(`Work this KPI out with the formula in its JD from now on?${open ? ` The ${open} figure${open === 1 ? '' : 's'} already entered for the open month will have to be entered again.` : ''} Closed months keep their scorecards as they were.`)) return;
+      await api(`/api/kpi/${id}/jdformula`, { method: 'POST' });
+    }
     if (a === 'resuggest') { if (!await ask('Replace this KPI\'s measures with fresh suggestions? Edits to them will be lost.')) return; await api(`/api/kpi/${id}/resuggest`, { method: 'POST' }); }
     route();
   } catch (e) { fail(e); }
@@ -1276,18 +1295,16 @@ async function collectPanel(el, periodId, roleId, opts = {}) {
     const r = p.results[m.id], key = `${p.id}:${m.id}`, typedOver = isAuto(m) && r && r.entered_by !== s.autoBy, own = r && (!isAuto(m) || typedOver);
     const lbl = `${esc(p.name)}, KPI ${m.k.no}`;
     // "count out of total" for percentages; a single number otherwise, or when the saved number was typed as one
-    const fields = (own ? r.denominator != null : ['percent', 'trend'].includes(m.kind))
-      ? `<input data-f="numerator" type="number" step="any" placeholder="count" aria-label="${lbl}: count" value="${own ? r.numerator ?? '' : ''}"> <span class="muted">out of</span> <input data-f="denominator" type="number" step="any" placeholder="total" aria-label="${lbl}: out of" value="${own ? r.denominator ?? '' : ''}">`
-      : `<input data-f="value" type="number" step="any" placeholder="${m.kind === 'check' ? '1 = yes, 0 = no' : 'number'}" aria-label="${lbl}: number" value="${own ? r.value ?? '' : ''}">${m.unit ? `<span class="unit">${esc(m.unit)}</span>` : ''}`;
+    const fields = fxBoxes(m, own ? r.denominator != null : twoOf(m), own ? r : {}, `${p.name}, KPI ${m.k.no}`);
     const tag = !r ? '<span class="pill warn">Still to fill</span>' : typedOver ? '<span class="pill warn">Typed in — replacing the helpdesk number</span>' : isAuto(m) ? '<span class="pill ok">Counted from the helpdesk</span>'
       : /^From Excel/.test(r.entered_by || '') ? '<span class="pill ok">From the sheet</span>' : '<span class="pill ok">✓ Saved</span>';
     // a saved figure is shown locked, as text; Edit opens the boxes again and Cancel puts the saved figure back
-    const view = own ? `<div class="fig-view${r.denominator != null ? ' ratio' : ''}">${r.denominator != null ? `<b>${n1(r.numerator)}</b> <span class="muted">out of</span> <b>${n1(r.denominator)}</b>` : `<b>${m.kind === 'check' ? (r.value ? 'Yes' : 'No') : n1(r.value)}</b>${m.kind !== 'check' && m.unit ? ` <span class="muted">${esc(m.unit)}</span>` : ''}`}</div>` : '';
+    const view = own ? `<div class="fig-view${r.denominator != null ? ' ratio' : ''}">${r.denominator != null ? fxText(m, r.numerator, r.denominator) : `<b>${m.kind === 'check' ? (r.value ? 'Yes' : 'No') : n1(r.value)}</b>${m.kind !== 'check' && m.unit ? ` <span class="muted">${esc(m.unit)}</span>` : ''}`}</div>` : '';
     // what the person put on their own figures form (People → Own figures forms): a guide only, the manager types the real figure
     const o = p.own && p.own[m.id];
     // Approve copies it into the real figure (the same save as typing it in); once the saved figure is the same, it says Approved
     const ownFig = !o ? '' : `<div class="own-fig">📝 ${esc(p.name.split(' ')[0])}'s own figure: ${o.value == null ? '<span class="muted">none, only a comment</span>'
-      : o.denominator != null ? `<b>${n1(o.numerator)}</b> out of <b>${n1(o.denominator)}</b> = ${n1(o.value)}${unitOf(m)}` : m.kind === 'check' ? `<b>${o.value ? 'Yes' : 'No'}</b>` : `<b>${n1(o.value)}</b>${unitOf(m)}`}${o.note ? ` <span class="muted">— “${esc(o.note)}”</span>` : ''}
+      : o.denominator != null ? `${fxText(m, o.numerator, o.denominator)} = ${n1(o.value)}${unitOf(m)}` : m.kind === 'check' ? `<b>${o.value ? 'Yes' : 'No'}</b>` : `<b>${n1(o.value)}</b>${unitOf(m)}`}${o.note ? ` <span class="muted">— “${esc(o.note)}”</span>` : ''}
       ${o.value == null ? '' : ({ approved: ' <span class="pill ok">✓ Approved</span>', rejected: ' <span class="pill bad">Sent back</span>', waiting: ' <span class="pill warn">Waiting for you — see above</span>' })[p.ownReview?.[m.k.id]?.state] || ''}</div>`;
     // data-label: the column name, shown above each box when the table is stacked on a narrow screen
     return `<tr data-row="${key}"${own ? ' class="locked"' : ''}><td class="who" data-label="Person"><b>${esc(p.name)}</b>${p.staff_no ? `<span class="sno">${esc(p.staff_no)}</span>` : ''}</td>
@@ -1619,10 +1636,9 @@ async function collectPanel(el, periodId, roleId, opts = {}) {
     const key = b.dataset.orchg, { p, k } = ownOf(key), box = el.querySelector(`[data-orform="${key}"]`);
     // the boxes start with what they sent (or the figure already approved); the manager types their own
     box.innerHTML = `<div class="or-edit"><b>Your figures for ${esc(p.name.split(' ')[0])}, KPI ${k.no}</b>
-      ${k.measures.map(m => { const o = p.own?.[m.id] || {}, r = p.results?.[m.id], v = r || o, two = v.denominator != null || (!r && !p.own?.[m.id] && ['percent', 'trend'].includes(m.kind));
+      ${k.measures.map(m => { const o = p.own?.[m.id] || {}, r = p.results?.[m.id], v = r || o, two = v.denominator != null || (!r && !p.own?.[m.id] && twoOf(m));
         return `<div class="or-m" data-orm="${m.id}">${k.measures.length > 1 ? `<span class="muted">${esc(m.name)}</span>` : ''}
-          ${two ? `<input type="number" step="any" data-f="numerator" value="${v.numerator ?? ''}" aria-label="count"> <span class="muted">out of</span> <input type="number" step="any" data-f="denominator" value="${v.denominator ?? ''}" aria-label="out of">`
-            : `<input type="number" step="any" data-f="value" value="${v.value ?? ''}" placeholder="${m.kind === 'check' ? '1 = yes, 0 = no' : 'number'}" aria-label="figure">${m.unit ? ` <span class="muted">${esc(m.unit)}</span>` : ''}`}</div>`; }).join('')}
+          ${fxBoxes(m, two, v)}</div>`; }).join('')}
       <label class="field">Why you changed it <span class="muted">(optional — ${esc(p.name.split(' ')[0])} sees this)</span><input data-ornote maxlength="500"></label>
       <div class="row"><button class="small" data-orsave>Save &amp; approve</button><button class="ghost small" data-orx>Cancel</button></div></div>`;
     box.hidden = false; box.querySelector('input')?.focus();
@@ -4267,12 +4283,12 @@ function signInPage(setup) {
     ? authLayout('Welcome back', 'Type your work email and we\'ll email you a 6-digit code. No password needed.',
       `${tabs}<form id="codeF" class="auth-form" novalidate>${authField('Work email', 'email', 'email', 'autocomplete="email" autocapitalize="none" spellcheck="false" autofocus placeholder="e.g. jane.wanjiru@savannafibre.co.ke"')}
         ${formErr}<button class="auth-go">Email me a code</button></form>`,
-      ' Staff and managers: your email must be on SFKL\'s staff list. Administrators, HR, auditors, and anyone with no email: use <b>Username &amp; password</b> (your SFKL no. and the password HR gave you).')
+      ' Staff and managers: your email must be on SFKL\'s staff list. Administrators, HR and auditors: use <b>Username &amp; password</b>. No email? Raise a ticket with IT: they SMS you a password, then use <b>Username &amp; password</b> with your SFKL no.')
     : authLayout('Welcome back', 'Sign in to access your performance workspace.',
       `${tabs}<form id="authF" class="auth-form" novalidate>${authField('Username', 'username', 'text', 'autocomplete="username" autocapitalize="none" spellcheck="false" autofocus')}
         ${authField('Password', 'password', 'password', 'autocomplete="current-password"', FIRST_OPEN ? 'Manager signing in for the first time? Leave the password empty and click <b>Sign in</b>, then choose your own password.' : '')}
         ${formErr}<button class="auth-go">Sign in</button></form>`,
-      ' Forgotten your password? Ask the administrator to reset it.');
+      ' Forgotten your password? Raise a ticket with IT at it.savannafibre.co.ke.');
   document.querySelectorAll('.auth-tabs [data-way]').forEach(t => t.onclick = () => {
     try { localStorage.setItem('sfkl-signin', t.dataset.way); } catch { /* remembered for this visit only */ }
     signInPage(false); $('.auth-form input')?.focus();
