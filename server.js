@@ -195,7 +195,8 @@ app.post('/api/folder', wrap((req, res) => {
   const f = String(req.body.folder || '').trim();
   if (!f || !fs.existsSync(f) || !fs.statSync(f).isDirectory()) throw new Error('That folder does not exist.');
   setSetting('folder', f);
-  res.json(rescan());
+  const out = rescan(); if (!out.error) out.linked = people.linkNoRole();
+  res.json(out);
 }));
 
 app.get('/api/role/:id', wrap((req, res) => {
@@ -739,7 +740,8 @@ app.get('/api/db', (req, res) => {
   res.download(tmp, 'sfkl-kpi-calc.db', () => fs.unlink(tmp, () => {}));
 });
 
-rescan();
+// on start: the JDs read, then everyone with no KPI role linked to one where it is clear (people.linkNoRole)
+{ const s0 = rescan(); if (!s0.error) try { s0.linked = people.linkNoRole(); } catch (e) { console.error(e); } }
 // on the laptop only this computer can reach it (127.0.0.1); online the host's web server passes requests in on PORT
 if (process.env.PORT) app.listen(PORT, () => console.log(`SFKL KPI System running (port ${PORT}, database: ${FILE})`));
 else app.listen(PORT, '127.0.0.1', () => console.log(`SFKL KPI Weights & Calculation on http://localhost:${PORT}  (database: ${FILE})`));
