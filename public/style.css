@@ -1863,6 +1863,7 @@ details.np-box[open] { display: block; background: var(--card); border: 1px soli
 .fx .fx-op { line-height: 34px; color: var(--ink-2); font-weight: 600; white-space: nowrap; }
 .fx-w { font-size: 11.5px; line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .fx input::placeholder { color: #b9bcc1; letter-spacing: .05em; }
+.fx-sum { font-size: 12px; font-weight: 600; color: var(--ink-2); line-height: 1.3; } .fx-sum:empty { display: none; } .fx-sum.bad { color: #b5482e; }
 .entry .fig-table td.fields .fx input, .or-edit .or-m .fx input { width: 100%; min-height: 34px; }
 .fig-table .fig { white-space: normal; }
 
@@ -1878,3 +1879,13 @@ table.lw-table td:nth-child(2) { width: 16%; } table.lw-table td:nth-child(4) { 
 table.lw-table textarea { width: 100%; min-width: 120px; box-sizing: border-box; font: inherit; font-size: 13px; line-height: 1.4; resize: vertical; padding: 6px; }
 /* evidence: what a photo or screenshot shows */
 .ev-desc { display: block; font-size: 12.5px; color: var(--ink-2, #555); margin-top: 2px; }
+/* a line manager's errors to fix (Overview) */
+.mgr-iss .section-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.mgr-iss .sh-right { display: flex; gap: var(--s2); align-items: center; }
+.iss-dept { margin-top: var(--s2); border-top: 1px solid var(--line, #e5e5e5); padding-top: var(--s2); }
+.iss-dept summary { cursor: pointer; }
+table.iss-t { width: 100%; border-collapse: collapse; margin-top: var(--s2); font-size: 13.5px; }
+table.iss-t th { text-align: left; font-weight: 600; color: var(--ink-2); border-bottom: 1px solid var(--line, #e5e5e5); padding: 6px 8px; }
+table.iss-t td { vertical-align: top; padding: 8px; border-bottom: 1px solid var(--line, #eee); }
+table.iss-t td:first-child { width: 28%; } table.iss-t .pill { margin-top: 4px; }
+.iss-lock { margin-top: 4px; font-weight: 600; color: #b5482e; font-size: 12.5px; }

@@ -266,6 +266,21 @@ async function issuesBox(el) {
     <div class="iss-list">${list.map(d => `<a class="btn ghost small" href="${issuesHref(d.dept)}" title="Download ${esc(d.dept)}'s errors (Excel)">${ICON.download}${esc(d.dept)} <span class="count">${d.n}</span></a>`).join('')}
       <a class="btn small" href="${issuesHref('')}" title="One Excel file, a sheet per department">${ICON.download}All departments <span class="count">${n}</span></a></div></section>`;
 }
+// a line manager (HOD): what is wrong in their own departments — the same list HR downloads and sends (lib/issues.js), on screen,
+// with the Excel file to keep. Only their departments come back from the server (auth.deptScope).
+async function deptErrors(el) {
+  if (!el || ME.role !== 'manager') return;
+  const list = await api('/api/issues/rows');
+  if (!list.length) { el.innerHTML = ''; return; }
+  const n = list.reduce((a, d) => a + d.rows.length, 0), locked = list.reduce((a, d) => a + d.rows.filter(x => x.locked && /^Figures locked|^Locked/.test(x.locked)).length, 0);
+  el.innerHTML = `<section class="card iss-box mgr-iss" aria-labelledby="miH"><div class="section-head"><h3 id="miH">Errors to fix in your department${list.length > 1 ? 's' : ''} <span class="count">${n}</span></h3>
+      <span class="sh-right">${locked ? `<span class="pill bad">${plural(locked, 'item')} keeping figures locked</span>` : ''}<a class="btn ghost small" href="${issuesHref('')}">${ICON.download}Excel</a></span></div>
+    <p class="muted">What is wrong in your department's JDs and set-up — the same list HR has. Each line says what to do; most are fixed by sending HR a corrected JD or the missing document.</p>
+    ${list.map(d => `<details class="iss-dept"${list.length === 1 ? ' open' : ''}><summary><b>${esc(d.dept)}</b> <span class="count">${d.rows.length}</span></summary>
+      <div class="wrap"><table class="iss-t"><tr><th>Role</th><th>What is wrong</th><th>What to do</th></tr>
+        ${d.rows.map(x => `<tr><td><b>${esc(x.role)}</b>${x.kpi ? `<div class="muted">${esc(x.kpi)}</div>` : ''}<div><span class="pill ${x.locked ? 'bad' : 'warn'}">${esc(x.kind)}</span></div></td>
+          <td>${esc(x.problem)}${x.locked ? `<div class="iss-lock">🔒 ${esc(x.locked)}</div>` : ''}</td><td>${esc(x.fix)}</td></tr>`).join('')}</table></div></details>`).join('')}</section>`;
+}
 // the administrator's System panel: accounts and sign-in, from Users & access, and the latest activity
 async function adminSystem(el) {
   const [u, act] = await Promise.all([api('/api/users'), api('/api/activity')]), us = u.users, log = (act.activity || act).slice(0, 6);
@@ -911,7 +926,8 @@ const isInv = m => /^\s*100\s*%?\s*[−–-]\s*\(/.test((m && m.formula) || '');
 const twoOf = m => ['percent', 'trend'].includes(m.kind) || (m.kind === 'average' && !!String(m.denominator || '').trim());
 // the figure boxes laid out like the formula, e.g. [ ____ ] ÷ [ ____ ] × 100, with the words for each box (from the JD) greyed under it
 function fxBoxes(m, two, v = {}, lbl = '', extra = '') {
-  const box = (f, words, hint, ph = '______') => `<label class="fx-box"><input data-f="${f}" type="number" step="any" inputmode="decimal" placeholder="${ph}" aria-label="${esc(lbl ? `${lbl}: ` : '')}${esc(words || hint)}" value="${v[f] ?? ''}"${extra}><span class="fx-w"${words ? ` title="${esc(words)}"` : ''}>${esc(words || hint)}</span></label>`;
+  // a number, or a sum typed instead ("45/50*100", "=45/50"): what it comes to shows beside the box (public/arith.js, worked out the same on the server)
+  const box = (f, words, hint, ph = '______') => `<label class="fx-box"><input data-f="${f}" type="text" autocomplete="off" spellcheck="false" placeholder="${ph}" title="A number, or a sum such as 45/50*100" aria-label="${esc(lbl ? `${lbl}: ` : '')}${esc(words || hint)}" value="${v[f] ?? ''}"${extra}><span class="fx-sum" aria-live="polite"></span><span class="fx-w"${words ? ` title="${esc(words)}"` : ''}>${esc(words || hint)}</span></label>`;
   const op = t => `<span class="fx-op">${t}</span>`;
   if (!two) return `<div class="fx">${m.kind === 'check' ? box('value', '', '1 = yes, 0 = no', '1 or 0') : box('value', m.numerator, 'the figure')}${m.kind !== 'check' && m.unit ? op(esc(m.unit)) : ''}</div>`;
   const inv = isInv(m), times = inv || isPct(m);
@@ -923,15 +939,27 @@ const fxText = (m, num, den) => { const inv = isInv(m), times = inv || isPct(m);
 // the saved figure (r) is already the person's own figure from their form (o): it was approved, or typed in the same
 const sameAsOwn = (r, o) => !!r && !!o && o.value != null && Math.abs((r.value ?? NaN) - o.value) < 1e-9
   && (o.denominator == null || (r.numerator === o.numerator && r.denominator === o.denominator));
+// a box's figure: a number, or a sum typed instead of one; null when empty, NaN when it can't be worked out
+const figIn = t => { const v = window.Arith ? Arith.evaluate(t) : (String(t).trim() === '' ? null : Number(t)); return v == null ? null : v; };
+// beside a box typed as a sum: what it comes to ("= 90"), or that it can't be worked out
+function sumHint(i) {
+  const h = i.parentElement && i.parentElement.querySelector('.fx-sum'); if (!h) return;
+  const t = i.value, v = figIn(t), on = window.Arith && t.trim() !== '' && Arith.isSum(t);
+  h.textContent = !on ? '' : Number.isFinite(v) ? `= ${n1(v)}` : '⚠ not a number';
+  h.classList.toggle('bad', on && !Number.isFinite(v));
+}
+document.addEventListener('input', e => { if (e.target.matches && e.target.matches('.fx-box input')) sumHint(e.target); });
 function figureNow(m, tr) {
-  const g = f => { const i = tr.querySelector(`input[data-f="${f}"]`); return !i ? undefined : i.value.trim() === '' ? null : Number(i.value); };
+  const g = f => { const i = tr.querySelector(`input[data-f="${f}"]`); return !i ? undefined : figIn(i.value); };
   const num = g('numerator'), den = g('denominator');
   if (num === undefined) return { value: g('value') };
+  if (Number.isNaN(num) || Number.isNaN(den)) return { value: NaN, bad: true };
   if (num == null || den == null) return { value: null };
   return { value: den ? (isInv(m) ? 100 - 100 * num / den : isPct(m) ? 100 * num / den : num / den) : null, num, den };
 }
 // the result under the boxes while typing (and under a saved "count out of total"): the figure as it will be scored
 function calcText(m, v, num, den) {
+  if (Number.isNaN(v) && den !== 0) return '<span class="calc-bad">⚠ Numbers only — or a sum such as 45/50*100</span>';
   if (v == null || !Number.isFinite(v)) return den === 0 ? '<span class="calc-bad">⚠ "Out of" can\'t be 0</span>' : '';
   const shown = m.kind === 'check' ? (v ? 'Yes' : 'No') : `${n1(v)}${unitOf(m)}`;
   // over 100% is a mistake for a share of a total (e.g. calls answered, goal 80%), but not when the goal itself is 100% or more:
@@ -3064,6 +3092,7 @@ async function teamHome(periodId) {
     </section>` : ''}
     ${closedNote(p)}
     ${mgrFollow(r)}
+    <div id="mgrIssues"></div>
     <section class="mh-next${done ? ' done' : ''}" aria-label="Next step">
       <div class="mh-next-txt"><span class="mh-eyebrow">${p && p.closed ? '🔒 Month closed' : done ? '✓ All in' : 'Next step'}${p ? ` · ${lbl}` : ''}</span><p>${next[0]}</p></div>
       ${next[1] ? `<a class="btn mh-go" href="${next[1]}"${next[3] ? ` data-figtab="${next[3]}"` : ''}${next[2] === 'Write comments' ? ' data-stabgo="pending"' : ''}>${next[2]} →</a>` : ''}
@@ -3111,6 +3140,7 @@ async function teamHome(periodId) {
   if ($('#thP')) $('#thP').onchange = e => { location.hash = `team/${e.target.value}`; };
   followBadge(mgrFollowItems(r));
   bindCardFilter();
+  deptErrors($('#mgrIssues')).catch(() => {});
 }
 // My team's scores. A manager with people further down opens on the ones who report straight to them, all on one page
 // (a table per role); "Everyone below you" is the Monthly Scores page, a role at a time.
@@ -3570,7 +3600,7 @@ async function srcDocsPage(dept = null) {
   }
   const ks = r.kpis, n = l => ks.filter(k => k.check.level === l).length, hr = can.hr(), up = hr || ME.role === 'manager';
   // a line manager's documents go under their own department unless they pick another
-  const myDept = dept || (ME.role === 'manager' ? (ME.depts[0] || '') : '');
+  const myDept = dept || (ME.role === 'manager' ? (ME.depts[0] || (r.depts || [])[0] || '') : '');
   const deptOpts = cur => `<option value="">Company-wide</option>${(r.depts || []).map(x => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}`;
   const kpiLine = k => `<li>${esc(k.role)} · KPI ${k.no} <span class="muted">${esc(k.name)}</span>${k.level ? ` ${srcPill({ level: k.level })}` : ''}</li>`;
   const named = list => list.length ? `<details><summary>${plural(list.length, 'KPI')} · ${plural(new Set(list.map(k => k.role)).size, 'role')}</summary><ul class="sd-kpis">${list.map(kpiLine).join('')}</ul></details>` : '<span class="muted">No JD names it yet</span>';
@@ -3603,7 +3633,8 @@ async function srcDocsPage(dept = null) {
         <p class="muted">A role whose JD names no document: its JD's <b>Source of target</b> column is empty — correct the JD (document and section, e.g. IT SOP v1.8, section 3.1.1) and upload it again.</p></details>`}</section>`;
   };
   // which departments: a line manager's own (the JDs they look after), else all; a department's own tab: that one
-  const shown = dept ? [dept] : ME.role === 'manager' && (ME.jdDepts || ME.depts || []).length ? (r.depts || []).filter(x => (ME.jdDepts || ME.depts).includes(x)) : (r.depts || []);
+  // (for a line manager the server sends only their own departments: the ones HR gave them, their team's roles' and their team's on the staff list)
+  const shown = dept ? [dept] : (r.depts || []);
   const spare = r.docs.filter(d => !d.dept && !d.kpis.length); // company-wide, and no JD names it yet
   const docRow = d => srcEdit === d.id ? `<tr class="sd-edit"><td colspan="5"><form class="row" id="sdForm" data-id="${d.id}">
       <label class="field">Name<input name="title" value="${esc(d.title)}" maxlength="200" required></label>

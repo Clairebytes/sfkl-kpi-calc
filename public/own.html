@@ -56,6 +56,7 @@
   .fx-box input { width: 100%; } .fx-box input::placeholder { color: #b9bcc1; letter-spacing: .05em; }
   .fx-op { line-height: 40px; color: var(--ink-2); font-weight: 600; white-space: nowrap; }
   .fx-w { font-size: 12px; line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; }
+  .fx-sum { font-size: 12.5px; font-weight: 600; color: var(--ink-2); } .fx-sum:empty { display: none; } .fx-sum.bad { color: var(--no-ink); }
   .calc { min-height: 20px; font-size: 14px; color: var(--yes-ink); font-weight: 600; margin-top: 4px; } .calc.bad { color: var(--no-ink); }
   button, .btn { font: inherit; font-weight: 600; border-radius: 7px; padding: 8px 14px; border: 1px solid var(--orange); background: var(--orange); color: #fff; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
   button:hover { background: var(--orange-dark); }
@@ -146,10 +147,17 @@
 <header><img src="/logo.png" alt=""><div class="brand"><b>Savanna Fibre</b><small>KPI &amp; Performance</small></div><nav id="who" aria-label="Account"></nav></header>
 <main id="main"><div class="card muted">Opening your form…</div></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/arith.js"></script>
 <script>
 'use strict';
 const TOKEN = location.pathname.split('/').pop();
 const API = `/api/own/${TOKEN}`;
+// beside a box typed as a sum: what it comes to ("= 90"), or that it can't be worked out
+document.addEventListener('input', e => {
+  const i = e.target; if (!i.matches || !i.matches('.fx-box input') || !window.Arith) return;
+  const h = i.parentElement.querySelector('.fx-sum'), t = i.value, on = t.trim() !== '' && Arith.isSum(t), v = Arith.evaluate(t);
+  if (h) { h.textContent = !on ? '' : Number.isFinite(v) ? `= ${Math.round(v * 100) / 100}` : '⚠ not a number'; h.classList.toggle('bad', on && !Number.isFinite(v)); }
+});
 let F = null;             // the form, as the server sent it
 const dirty = new Set();  // KPI ids with changes not saved yet
 let uploading = 0;
@@ -188,10 +196,12 @@ const kpiFilled = k => k.measures.length && k.measures.every(m => figOf(m.id)?.v
 
 // the figure as it will be worked out, under the boxes
 function calcLine(m, box) {
-  const g = f => { const i = box.querySelector(`[data-f="${f}"]`); return !i || i.value.trim() === '' ? null : Number(i.value); };
+  // a number, or a sum typed instead ("45/50*100", "=45/50") — worked out the same on the server (public/arith.js)
+  const g = f => { const i = box.querySelector(`[data-f="${f}"]`); if (!i) return null; const v = window.Arith ? Arith.evaluate(i.value) : (i.value.trim() === '' ? null : Number(i.value)); return v == null ? null : v; };
   let v, num, den;
-  if (twoBoxes(m)) { num = g('numerator'); den = g('denominator'); if (num == null || den == null) return ['', false]; if (!den) return ['"Out of" can\'t be 0', true]; v = isInv(m) ? 100 - 100 * num / den : isPct(m) ? 100 * num / den : num / den; }
-  else v = g('value');
+  const bad = ['⚠ Numbers only — or a sum such as 45/50*100', true];
+  if (twoBoxes(m)) { num = g('numerator'); den = g('denominator'); if (Number.isNaN(num) || Number.isNaN(den)) return bad; if (num == null || den == null) return ['', false]; if (!den) return ['"Out of" can\'t be 0', true]; v = isInv(m) ? 100 - 100 * num / den : isPct(m) ? 100 * num / den : num / den; }
+  else { v = g('value'); if (Number.isNaN(v)) return bad; }
   if (v == null || !Number.isFinite(v)) return ['', false];
   if (m.kind === 'check') return [`= ${v ? 'Yes' : 'No'}`, false];
   return [`= ${n1(v)}${isPct(m) ? '%' : m.unit ? ` ${m.unit}` : ''}`, false];
@@ -200,7 +210,7 @@ function calcLine(m, box) {
 function measureHtml(k, m, i) {
   const f = figOf(m.id) || {}, dis = shut(k) || k.locked ? ' disabled' : '';
   // laid out like the JD's formula: [ ____ ] ÷ [ ____ ] × 100, the words for each box greyed under it
-  const box = (fld, words, hint) => `<label class="fx-box"><input type="number" step="any" inputmode="decimal" data-f="${fld}" placeholder="______" aria-label="${esc(words || hint)}" value="${n1(f[fld])}"${dis}><span class="fx-w"${words ? ` title="${esc(words)}"` : ''}>${esc(words || hint)}</span></label>`;
+  const box = (fld, words, hint) => `<label class="fx-box"><input type="text" autocomplete="off" spellcheck="false" data-f="${fld}" placeholder="______" title="A number, or a sum such as 45/50*100" aria-label="${esc(words || hint)}" value="${n1(f[fld])}"${dis}><span class="fx-sum" aria-live="polite"></span><span class="fx-w"${words ? ` title="${esc(words)}"` : ''}>${esc(words || hint)}</span></label>`;
   const inv = isInv(m), op = t => `<span class="fx-op">${t}</span>`;
   let boxes;
   if (twoBoxes(m)) boxes = `${inv ? op('100 −&nbsp;(') : ''}${box('numerator', m.numerator, 'Count')}${op('÷')}${box('denominator', m.denominator, 'Total')}${inv ? op(')') : ''}${inv || isPct(m) ? op('× 100') : ''}`;

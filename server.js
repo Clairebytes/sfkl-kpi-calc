@@ -369,12 +369,15 @@ app.get('/api/team/jdacks', wrap((req, res) => res.json(jdack.forPeople(req.user
 app.get('/api/jdacks/outstanding', wrap((req, res) => res.json(jdack.outstanding())));
 
 // what is wrong in each department, for HR to send to that department (lib/issues.js): the list, and an Excel file
-app.get('/api/issues', wrap((req, res) => res.json(require('./lib/issues').summary())));
+// A line manager (HOD) sees and downloads their own departments' only (auth.deptScope), and the rows themselves on their Overview.
+app.get('/api/issues', wrap((req, res) => res.json(require('./lib/issues').summary(auth.deptScope(req.user)))));
+app.get('/api/issues/rows', wrap((req, res) => res.json(require('./lib/issues').build(auth.deptScope(req.user)))));
 app.get('/api/issues/xlsx', async (req, res) => {
   try {
-    const dept = req.query.dept ? String(req.query.dept) : '';
-    const buf = await require('./lib/issues').workbook(dept);
-    const name = `${dept ? `${dept} - ` : 'All departments - '}KPI system errors ${new Date().toISOString().slice(0, 10)}.xlsx`.replace(/[^\w .&()-]/g, '');
+    const dept = req.query.dept ? String(req.query.dept) : '', inScope = auth.deptScope(req.user);
+    if (dept && inScope && !inScope(dept)) return res.status(403).send('That department is not one of yours.');
+    const buf = await require('./lib/issues').workbook(dept, inScope);
+    const name = `${dept ? `${dept} - ` : inScope ? 'My departments - ' : 'All departments - '}KPI system errors ${new Date().toISOString().slice(0, 10)}.xlsx`.replace(/[^\w .&()-]/g, '');
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
     res.end(Buffer.from(buf));
@@ -517,7 +520,17 @@ app.post('/api/targets', express.raw({ type: '*/*', limit: `${evidence.MAX_MB + 
 // source documents: the SOPs, SLAs and policies the JDs name as a target's source — uploaded once, read, and each KPI's
 // "Source of target" checked against them (lib/srcdocs.js)
 app.get('/api/srcdocs', wrap((req, res) => {
-  const out = srcdocs.list(), u = req.user;
+  const out = srcdocs.list(), u = req.user, inScope = auth.deptScope(u);
+  // Dec 2026: a line manager sees only their own departments' documents (and company-wide ones not named by another department's
+  // JDs), their KPIs and roles — before this, one whose team had no JD yet was shown every department's
+  if (inScope) {
+    const all = db.prepare('SELECT name FROM departments ORDER BY name').all().map(d => d.name);
+    out.depts = [...new Set([...(out.depts || []), ...all, ...out.docs.map(d => d.dept).filter(Boolean)])].filter(inScope).sort();
+    out.kpis = out.kpis.filter(k => inScope(k.dept));
+    out.roles = (out.roles || []).filter(r => inScope(r.dept));
+    out.missing = out.missing.map(m => ({ ...m, kpis: m.kpis.filter(k => inScope(k.dept)) })).filter(m => m.kpis.length);
+    out.docs = out.docs.filter(d => d.dept ? inScope(d.dept) : !d.kpis.length || d.kpis.some(k => inScope(k.dept))).map(d => ({ ...d, kpis: d.kpis.filter(k => inScope(k.dept)) }));
+  }
   // a line manager: the roles their own team is in are marked, so the page shows just those (department managers see the whole department)
   if (u.role === 'manager') {
     const inTeam = new Set(db.prepare('SELECT DISTINCT role_id FROM employees WHERE active = 1 AND id IN (SELECT value FROM json_each(?))').all(JSON.stringify(u.team || [])).map(r => r.role_id));
@@ -526,10 +539,14 @@ app.get('/api/srcdocs', wrap((req, res) => {
   res.json(out);
 }));
 // the uploaded documents to pick from, and a KPI's source of target picked from them with its section ("IT SOP v1.8, section 3.1")
-app.get('/api/srcdocs/names', wrap((req, res) => res.json(srcdocs.names())));
+app.get('/api/srcdocs/names', wrap((req, res) => { const inScope = auth.deptScope(req.user); res.json(srcdocs.names().filter(d => !inScope || !d.dept || inScope(d.dept))); }));
 app.put('/api/srcdocs/pick', wrap((req, res) => res.json(srcdocs.pick(req.body, req.user.name))));
 app.post('/api/srcdocs', express.raw({ type: '*/*', limit: `${evidence.MAX_MB + 1}mb` }), async (req, res) => {
-  try { res.json(await srcdocs.add(req.query, req.body, req.user.name)); } catch (e) { res.status(400).json({ error: plain(e) }); }
+  try {
+    const inScope = auth.deptScope(req.user); // a line manager files a document only under one of their own departments
+    if (inScope && req.query.dept && !inScope(String(req.query.dept))) throw new Error('Pick one of your own departments, or Company-wide.');
+    res.json(await srcdocs.add(req.query, req.body, req.user.name));
+  } catch (e) { res.status(400).json({ error: plain(e) }); }
 });
 app.put('/api/srcdocs/:id', wrap((req, res) => res.json(srcdocs.edit(+req.params.id, req.body))));
 app.delete('/api/srcdocs/:id', wrap((req, res) => { srcdocs.remove(+req.params.id, req.user.name); res.json({ ok: true }); }));
