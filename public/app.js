@@ -160,8 +160,10 @@ function bindManage({ onRename, onRemove }) {
   bar.querySelector('[data-m="del"]').addEventListener('click', async () => { try { await onRemove(); } catch (e) { fail(e); } });
 }
 // what is removed along with a department or role, in words
-const whatGoes = c => [c.roles > 1 && plural(c.roles, 'role'), plural(c.kpis, 'KPI'), plural(c.people, 'person', 'people'), plural(c.figures, 'monthly figure')].filter(Boolean).join(', ');
-const JD_KEEP = 'Its JD files stay in the folder but are no longer read. You can bring it back on Departments & KPIs, but its agreed calculations, people and figures will not come back.';
+// the people in a removed role are kept: they stay on the staff list with no KPI role until they are put on another
+const whatGoes = c => [c.roles > 1 && plural(c.roles, 'role'), plural(c.kpis, 'KPI'), plural(c.figures, 'monthly figure')].filter(Boolean).join(', ') +
+  (c.people ? `.\n\n${plural(c.people, 'person', 'people')} in it ${c.people === 1 ? 'stays' : 'stay'} on the staff list with no role — put ${c.people === 1 ? 'them' : 'them'} on another role on Staff & reporting lines` : '');
+const JD_KEEP = 'Its JD files stay in the folder but are no longer read. You can bring it back on Departments & KPIs, but its agreed calculations and figures will not come back.';
 // the reporting month is already in the top bar, and each page that can change month has its own Month box — so pages no longer repeat it
 const monthChip = () => '';
 // weights in plain words: complete, short or over

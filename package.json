@@ -22,7 +22,9 @@
     "owner-check": "node scripts/super-admin.js claire",
     "owner-apply": "node scripts/super-admin.js --apply claire",
     "owner-log-check": "node scripts/owner-log-check.js",
-    "space-check": "node scripts/space-check.js"
+    "space-check": "node scripts/space-check.js",
+    "devs-check": "node scripts/restore-devs.js",
+    "devs-apply": "node scripts/restore-devs.js --apply"
   },
   "dependencies": {
     "adm-zip": "^0.5.18",
