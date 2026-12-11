@@ -786,11 +786,11 @@ async function deptPage(name) {
     if (b.dataset.close === 'swapDept') deptSwap = null;
   });
   bindManage({
-    onRename: async to => { await api(`/api/dept/${encodeURIComponent(d.name)}`, { method: 'PUT', body: { name: to } }); toast('Department renamed'); location.hash = deptHref(to); },
+    onRename: async to => { await api(`/api/dept?dept=${encodeURIComponent(d.name)}`, { method: 'PUT', body: { name: to } }); toast('Department renamed'); location.hash = deptHref(to); },
     onRemove: async () => {
-      const c = await api(`/api/dept/${encodeURIComponent(d.name)}/counts`), jd = d.roles.some(r => !r.file.startsWith('manual:'));
+      const c = await api(`/api/dept/counts?dept=${encodeURIComponent(d.name)}`), jd = d.roles.some(r => !r.file.startsWith('manual:'));
       if (!await ask(`Remove the ${d.name} department?\n\nThis also removes ${whatGoes(c)}.${jd ? `\n\n${JD_KEEP}` : ''}`)) return;
-      await api(`/api/dept/${encodeURIComponent(d.name)}`, { method: 'DELETE' }); toast(`${d.name} removed`); location.hash = '#depts';
+      await api(`/api/dept?dept=${encodeURIComponent(d.name)}`, { method: 'DELETE' }); toast(`${d.name} removed`); location.hash = '#depts';
     }
   });
 }
@@ -1231,12 +1231,13 @@ const personForm = (p, roleId, cols = 2) => {
   return `<tr class="editing"><td colspan="${cols}"><div class="row" id="pe" style="align-items:end">
     <label class="field">Name<input name="name" value="${esc(p.name)}" style="min-width:240px"></label>
     <label class="field">Staff no.<input name="staff_no" value="${esc(p.staff_no)}"></label>
+    ${'designation' in p ? `<label class="field">Designation<input name="designation" value="${esc(p.designation || '')}" placeholder="their job title" style="min-width:200px"></label>` : ''}
     <label class="field">Work email<input name="email" type="email" value="${esc(p.email || '')}" placeholder="for signing in with a code" style="min-width:230px"></label>
     <label class="field">Reports to<input name="boss" list="bossList" value="${esc(bossLabel(editingPerson.people.find(x => x.id === editingPerson.people.find(y => y.id === p.id)?.reports_to)))}" placeholder="Their manager — type a name" style="min-width:220px"></label>
     <datalist id="bossList">${editingPerson.people.filter(x => x.id !== p.id).map(x => `<option value="${esc(bossLabel(x))}">`).join('')}</datalist>
     <label class="field">KPI role<select name="role_id"><option value="">— No KPI role yet —</option>${depts.map(d => `<optgroup label="${esc(d)}">${editingPerson.roles.filter(x => x.dept === d).map(x => `<option value="${x.id}"${x.id === roleId ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <button class="small" id="peSave" data-id="${p.id}">Save</button><button class="ghost small" id="peX">Cancel</button></div>
-    <div class="muted" style="margin-top:4px">Changing the role moves them. Figures already entered stay with them. <b>Reports to</b> is their manager: their manager (and everyone above) can see their scores. Leave it empty for the top of the line.</div></td></tr>`;
+    <div class="muted" style="margin-top:4px">${'designation' in p ? '<b>Designation</b> is their job title from the staff list: change it in the staff list file too, or the next import puts the old one back. ' : ''}Changing the role moves them. Figures already entered stay with them. <b>Reports to</b> is their manager: their manager (and everyone above) can see their scores. Leave it empty for the top of the line.</div></td></tr>`;
 };
 function peopleBlock(r) {
   return `<h2 id="people">People in this role <span class="muted">· ${r.people.length}</span></h2>
@@ -2482,7 +2483,7 @@ async function managerPick() {
 }
 
 async function managerPage(deptName, tab, periodId, roleId = null) {
-  const r = await api(`/api/manager/${encodeURIComponent(deptName)}`);
+  const r = await api(`/api/manager?dept=${encodeURIComponent(deptName)}`); // ?dept=: a name with "/" in the path is refused online (see server.js)
   if (tab === 'figures') return managerFigures(r, periodId, roleId);
   if (tab === 'targets') return ME.role === 'manager' ? location.replace('#srcdocs') : srcDocsPage(r.dept);
   const kpis = new Map(r.kpis.map(k => [k.id, k]));
@@ -4341,12 +4342,12 @@ function signInPage(setup) {
     ? authLayout('Welcome back', 'Type your work email and we\'ll email you a 6-digit code. No password needed.',
       `${tabs}<form id="codeF" class="auth-form" novalidate>${authField('Work email', 'email', 'email', 'autocomplete="email" autocapitalize="none" spellcheck="false" autofocus placeholder="e.g. jane.wanjiru@savannafibre.co.ke"')}
         ${formErr}<button class="auth-go">Email me a code</button></form>`,
-      ' Staff and managers: your email must be on SFKL\'s staff list. Administrators, HR and auditors: use <b>Username &amp; password</b>. No email? Raise a ticket with IT: they SMS you a password, then use <b>Username &amp; password</b> with your SFKL no.')
+      ' Staff and managers with a Savanna work email: sign in here — your SFKL no. and password don\'t work any more. Administrators, HR and auditors: use <b>Username &amp; password</b>. No Savanna work email? Use <b>Username &amp; password</b> with your SFKL no.; no password yet? Raise a ticket with IT at it.savannafibre.co.ke.')
     : authLayout('Welcome back', 'Sign in to access your performance workspace.',
       `${tabs}<form id="authF" class="auth-form" novalidate>${authField('Username', 'username', 'text', 'autocomplete="username" autocapitalize="none" spellcheck="false" autofocus')}
         ${authField('Password', 'password', 'password', 'autocomplete="current-password"', FIRST_OPEN ? 'Manager signing in for the first time? Leave the password empty and click <b>Sign in</b>, then choose your own password.' : '')}
         ${formErr}<button class="auth-go">Sign in</button></form>`,
-      ' Forgotten your password? Raise a ticket with IT at it.savannafibre.co.ke.');
+      `${CODES ? ' Staff and managers with a Savanna work email: use <b>Email code</b> instead.' : ''} Forgotten your password? Raise a ticket with IT at it.savannafibre.co.ke.`);
   document.querySelectorAll('.auth-tabs [data-way]').forEach(t => t.onclick = () => {
     try { localStorage.setItem('sfkl-signin', t.dataset.way); } catch { /* remembered for this visit only */ }
     signInPage(false); $('.auth-form input')?.focus();
@@ -4671,7 +4672,7 @@ async function usersPage(tab) {
       <td>${state(u)}</td><td class="muted">${u.lastLogin ? ago(u.lastLogin) : 'never'}</td>
       <td class="num">${u.role === 'admin' && !can.admin() ? '<span class="muted">Only an administrator can change this account</span>' : `<div class="actions">
         <button class="ghost small" data-uedit="${u.id}">Edit</button>
-        <button class="ghost small" data-ureset="${u.id}"${u.codeOnly ? ' title="For someone who can\'t get codes by email: they then sign in with their username (SFKL no.) and this password"' : ''}>${u.codeOnly ? 'Give a password' : 'Reset password'}</button>
+        ${u.emailOnly ? '<span class="muted" title="They have a Savanna work email, so they sign in only with a code sent to it">No password</span>' : `<button class="ghost small" data-ureset="${u.id}"${u.codeOnly ? ' title="For someone who can\'t get codes by email: they then sign in with their username (SFKL no.) and this password"' : ''}>${u.codeOnly ? 'Give a password' : 'Reset password'}</button>`}
         ${u.id === ME.id ? '<span class="act-gap" aria-hidden="true"></span>' : `<span class="act-sep" aria-hidden="true"></span><button class="ghost small${u.active ? ' danger' : ''}" data-uactive="${u.id}">${u.active ? 'Turn off access' : 'Turn access back on'}</button>
           <button class="ghost small danger" data-udel="${u.id}">Delete</button>`}</div>`}</td></tr>`;
   $('#view').innerHTML = `${head}${tabs}
@@ -4680,7 +4681,7 @@ async function usersPage(tab) {
       <button class="small" id="cpPw">Copy</button><button class="ghost small" id="hidePw">Done — hide it</button>
       <div>Give it to them in person or by phone, not by email. It works once: at their first sign-in they choose their own password. It is not shown again.</div></div>` : ''}
     ${tab === 'settings' ? `<p class="muted">How people sign in: accounts for the whole staff list${can.admin() ? ', the first sign-in without a password, and sign-in codes by email' : ''}.</p>
-      ${staffPanel(r.staffAccounts)}${can.admin() ? firstPanel(r.firstOpen, r.users) + emailPanel(r.email) : ''}` : ''}
+      ${staffPanel(r.staffAccounts)}${can.admin() ? firstPanel(r.firstOpen, r.users, r.email) + emailPanel(r.email) : ''}` : ''}
     ${tab === 'preview' ? `<section class="panel pv-panel" id="pvBox" aria-labelledby="pvH">
       <div class="panel-head"><div><h2 id="pvH">Preview as</h2><p class="muted">See the screens exactly as someone else would. It is read-only: nothing can be changed while you preview, and <b>Stop preview</b> at the top brings you back.</p></div></div>
       <div class="pv-grid">
@@ -4795,7 +4796,7 @@ function staffPanel(a) {
   if (!a) return '';
   return `<section class="panel sa-panel" aria-labelledby="saH"><div class="panel-head"><div><h2 id="saH">Accounts for staff</h2>
       <p class="muted">${a.create ? `<b>${plural(a.create, 'person', 'people')}</b> on the staff list ${a.create === 1 ? 'has' : 'have'} no account yet${a.managers ? `, ${plural(a.managers, 'manager')} among them (someone reports to them)` : ''}.` : 'Everyone on the staff list has an account.'}
-        Each username is the person's SFKL no. with its own temporary password; at the first sign-in they choose their own. Run this again after importing new staff.</p></div>
+        Each username is the person's SFKL no. with its own temporary password; at the first sign-in they choose their own. Staff with a Savanna work email don't use it: they sign in with a code sent to their email. Run this again after importing new staff.</p></div>
       ${a.create ? `<button id="saGo">Create ${plural(a.create, 'account')}</button>` : ''}</div>
     ${a.clash.length ? `<div class="hint">⚠ Not possible for ${a.clash.map(esc).join(', ')}: that username is already used by another account. Add them by hand with <b>+ Add user</b>.</div>` : ''}
     ${staffMade ? `<div class="hint good" role="status"><b>✓ ${plural(staffMade.n, 'account')} created.</b> The sign-in list is <b>${esc(staffMade.file)}</b>, in your Downloads.
@@ -4806,8 +4807,10 @@ function staffPanel(a) {
   </section>`;
 }
 // managers' first sign-in without a password: quicker for training, but anyone who knows such a manager's username could set the password first
-function firstPanel(x, users) {
+function firstPanel(x, users, em) {
   if (!x) return '';
+  // managers with a Savanna work email sign in only with an email code, so this only reaches the ones without one
+  const onlyNoEmail = em && em.on && em.staff ? ' <b>Managers with a Savanna work email sign in with an email code instead, so this only affects managers without one.</b>' : '';
   const waiting = `<b>${x.waiting}</b> manager ${x.waiting === 1 ? 'account is' : 'accounts are'} still waiting for a first sign-in.`;
   // accounts left out: they always sign in with their password (e.g. the ones used for training)
   const kept = users.filter(u => x.keep.includes(u.id)), canAdd = users.filter(u => u.active && u.role === 'manager' && !x.keep.includes(u.id));
@@ -4817,7 +4820,7 @@ function firstPanel(x, users) {
   return `<section class="panel fo-panel${x.on ? ' on' : ''}"><div class="em-row"><div><h2>Managers' first sign-in without a password <span class="pill ${x.on ? 'warn' : ''}">${x.on ? 'On' : 'Off'}</span></h2>
       <div class="muted">${x.on
         ? `A manager who hasn't chosen a password yet types only their username, clicks Sign in, then chooses their own password. <b>While this is on, anyone who knows or guesses such a manager's username could do that first</b>, so switch it off when training is done. ${waiting}`
-        : `When on, managers who haven't chosen a password yet sign in with only their username, then choose their own password: no temporary password to type. Only manager accounts; HR, auditors and administrators always need a password. ${waiting}`}</div></div>
+        : `When on, managers who haven't chosen a password yet sign in with only their username, then choose their own password: no temporary password to type. Only manager accounts; HR, auditors and administrators always need a password. ${waiting}`}${onlyNoEmail}</div></div>
     <button class="${x.on ? '' : 'ghost'}" id="foSwitch">${x.on ? 'Switch off' : 'Switch on'}</button></div>${keepRow}</section>`;
 }
 // sign-in codes by email: whether email is set up on the server, and the switch for staff signing in with only a code

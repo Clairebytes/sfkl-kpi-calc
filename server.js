@@ -48,6 +48,14 @@ const plain = e => /central directory|zip file|end of data|corrupt|unexpected en
 const wrap = fn => (req, res) => { try { fn(req, res); } catch (e) { res.status(400).json({ error: plain(e) }); } };
 
 // ---------- signing in: everything else under /api needs a signed-in user, and is checked against the rules in lib/auth.js ----------
+// A department name can hold a "/" (IT / Engineering). Online, the host's web server answers 404 to any address with an
+// encoded slash (%2F) in its path, before the app sees it. So the pages send a department name as ?dept=, and it is put back
+// into the path here, before the access checks and the routes below (which read it from the path as before).
+app.use('/api', (req, res, next) => {
+  const d = req.query.dept, m = typeof d === 'string' && d && req.path.match(/^\/(manager|dept|dept\/counts)$/);
+  if (m) req.url = m[1] === 'dept/counts' ? `/dept/${encodeURIComponent(d)}/counts` : `/${m[1]}/${encodeURIComponent(d)}`;
+  next();
+});
 app.use('/api', auth.sameOrigin, auth.attach);
 app.get('/api/auth/me', (req, res) => req.user ? res.json({ user: req.user, cap: require('./lib/scoring').cap() }) : res.status(401).json({ signedOut: true, setup: auth.noUsers(), codes: auth.staffCodes(), firstOpen: auth.firstOpenOn() }));
 // a password, then (when email is set up) a code emailed to them; or, for staff, only a code to their work email
