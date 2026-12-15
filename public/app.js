@@ -2914,45 +2914,54 @@ function mgrSteps(r, { p, lbl, missing, k, c, setup, deptHash, src, cm }) {
   const jdBad = jdRoles.filter(x => !x.manual && ((x.check && x.check.missing) || !sameAs100(x.total || 0) || x.problem)).length;
   const acks = r.jdAcks || [], ackOk = acks.filter(x => x.state === 'agreed').length, ackOf = acks.filter(x => x.state !== 'nojd').length;
   if (jdRoles.length || (r.jds || []).length) steps.push({ tag: 'Set-up A', title: 'Your team\'s JDs',
-    how: 'HR uploads the JD of every role. Each person reads their JD and clicks <b>I agree</b> when they sign in — and again whenever HR uploads a new version. Check the JDs here; if one is wrong, ask HR to correct it.',
-    state: jdRoles.length && jdIn === jdRoles.length && !jdBad && ackOk === ackOf ? 'done' : 'todo',
+    how: 'Check the JD of each role in your team. Each person reads their own JD and clicks <b>I agree</b> when they sign in. If a JD is wrong, tell HR.',
+    state: jdRoles.length && jdIn === jdRoles.length && !jdBad && ackOk === ackOf ? 'done' : 'waiting',
+    wait: jdBad || jdIn < jdRoles.length ? '⏳ Waiting for HR' : '⏳ Waiting for your team', // HR corrects JDs and people agree: nothing here holds up the next step
     facts: [`<b>${jdIn}</b> of ${plural(jdRoles.length, 'role')} have a JD`, jdBad ? `<span class="bad-t">${plural(jdBad, 'JD')} to correct</span> — tell HR` : jdIn ? '✓ all match the template' : '',
       ackOf ? `<b>${ackOk}</b> of ${plural(ackOf, 'person', 'people')} agreed to their JD` : ''],
     go: [['#team/jds', 'See the JDs']] });
-  if (r.depts.length) steps.push({ tag: 'Set-up B', title: 'Say how each KPI\'s figures come in',
-    how: 'For every KPI, pick where its figures come from: <b>typed in by hand</b>, an <b>Excel sheet</b> you download, fill in and upload, or <b>counted by a system</b> (e.g. helpdesk tickets). HR agrees each calculation.',
+  if (r.depts.length) steps.push({ tag: 'Set-up B', title: 'How each KPI\'s figures come in',
+    how: 'Once only: for each KPI, choose how its figures come in — <b>typed in by hand</b>, an <b>Excel sheet</b>, or <b>counted by a system</b> (e.g. helpdesk tickets).',
     state: setup.notAgreed ? 'bad' : setup.unsourced ? 'todo' : 'done',
     facts: [setup.unsourced ? `<b>${setup.unsourced}</b> KPI${setup.unsourced === 1 ? '' : 's'} to answer` : '✓ every KPI answered', setup.notAgreed ? `<span class="bad-t">HR did not agree ${plural(setup.notAgreed, 'calculation')}</span>` : ''],
     go: [[deptHash, setup.notAgreed ? 'Fix calculations' : 'Answer']] });
   if (r.teamSize && p) {
     steps.push({ tag: 'Step 1', title: 'Sources of target',
-      how: src.needed ? 'Upload the SOP, SLA or policy each target comes from (once, for everyone). Then on each KPI pick the document and write the section, e.g. <b>IT SOP v1.8, section 3.1.1</b>. The system checks that the section states the target. A KPI\'s figures open once it has one.'
+      how: src.needed ? 'Upload the document each target comes from (SOP, SLA or policy), then on each KPI pick it and write the section, e.g. <b>IT SOP v1.8, section 3.1.1</b>. A KPI opens for figures once this is done.'
         : src.month ? `Nothing to do yet: no one in your team has a role with KPIs. Once HR links each person to their JD, every KPI will need its source of target here.`
         : `Not needed for ${lbl}: sources of target are needed from ${monthName(src.from)}.`,
       state: !src.needed ? (src.month ? 'wait' : 'na') : src.ok >= src.of ? 'done' : 'todo',
       facts: src.needed ? [`<b>${src.ok}</b> of ${plural(src.of, 'KPI')} have their source`] : [],
       go: src.needed && open ? [['#srcdocs', 'Upload documents', 1], [`#team/figures/${P}/all`, 'Pick the source on each KPI']] : [] });
     steps.push({ tag: 'Step 2', title: 'Figures & evidence',
-      how: 'Enter each person\'s figures the way set in Set-up B: type them in with a short note, or download the role\'s sheet, fill in the orange cells and upload it; a system-counted KPI fills itself once its file is uploaded. Then attach the document each figure was taken from.',
+      how: 'Fill in the figures for <b>everyone</b> in your team, then attach the <b>evidence</b> for each one — the report, email or screenshot the numbers came from.',
       state: !missing && !k.evidence ? 'done' : 'todo',
       facts: [`<b>${r.figures.in}</b> of ${plural(r.figures.expected, 'figure')} in`, k.evidence ? `<span class="bad-t">${plural(k.evidence, 'result')} missing evidence</span>` : r.figures.in ? '✓ evidence attached' : '',
         src.needed && src.ok < src.of ? '<span class="muted">KPIs without a source of target stay locked</span>' : ''],
       go: open ? [[`#team/figures/${P}/all`, 'Enter figures & evidence']] : [] });
     steps.push({ tag: 'Step 3', title: 'Comments & scores',
-      how: `The score is worked out from the figures and weights — nothing to calculate. Open each person's scorecard, read their self-reflection (A), then write <b>B</b> strengths, <b>C</b> areas to improve and <b>D</b> your recommendation.${cm.needed ? ' A scorecard is final once every figure, its source of target and your comments are in.' : ''}`,
+      how: `The scores are worked out for you. Open each person's scorecard, read their self-reflection (A), then write <b>B</b> strengths, <b>C</b> areas to improve and <b>D</b> your recommendation.${cm.needed ? ' A scorecard is final once your comments are in.' : ''}`,
       state: c.notFinal ? 'todo' : 'done',
       facts: [cm.needed ? `<b>${cm.manager}</b> of ${cm.of} with your comments B–D` : '', cm.needed ? `${cm.employee} wrote their self-reflection (A)` : '', `<b>${c.final}</b> of ${plural(c.final + c.notFinal, 'scorecard')} final`],
       go: [[`#team/scores/${P}`, cm.needed && open ? 'Write comments & see scores' : 'See scores']] });
   }
-  if (!steps.length) return '';
-  const word = { done: '✓ Done', todo: 'To do', bad: 'Needs you', na: 'Not needed', wait: 'Not yet' };
-  return `<section class="mh-steps" aria-label="How the month works, step by step">
-    <div class="mh-section-head"><h2>How it works, step by step</h2><span class="muted">${p ? lbl : ''} · set-up once, then steps 1–3 every month</span></div>
-    <ol class="ms-list">${steps.map(s => `<li class="ms ms-${s.state}">
-      <div class="ms-top"><span class="ms-tag">${s.tag}</span><span class="pill ${s.state === 'done' ? 'ok' : s.state === 'bad' ? 'bad' : s.state === 'na' || s.state === 'wait' ? 'plain' : 'warn'}">${word[s.state]}</span></div>
-      <h3>${s.title}</h3><p class="ms-how">${s.how}</p>
-      ${s.facts.filter(Boolean).length ? `<ul class="ms-facts">${s.facts.filter(Boolean).map(f => `<li>${f}</li>`).join('')}</ul>` : ''}
-      ${s.go.length ? `<div class="ms-go">${s.go.map(([h, t, ghost]) => `<a class="btn small${ghost ? ' ghost' : ''}" href="${h}"${/figures/.test(h) ? ' data-figtab="figures"' : ''}${/^Write comments/.test(t) ? ' data-stabgo="pending"' : ''}>${t} →</a>`).join('')}</div>` : ''}</li>`).join('')}</ol></section>`;
+  if (!steps.length) return { html: '', now: -1 };
+  const now = steps.findIndex(s => s.state === 'todo' || s.state === 'bad');
+  const word = { done: '✓ Done', todo: 'Comes next', bad: 'Needs you', na: 'Not needed', wait: 'Not yet', waiting: '⏳ Waiting' };
+  const pill = (s, i) => i === now ? `<span class="pill ${s.state === 'bad' ? 'bad' : 'warn'}">${s.state === 'bad' ? '✕ Needs you — do this now' : '→ Do this now'}</span>`
+    : `<span class="pill ${s.state === 'done' ? 'ok' : s.state === 'bad' ? 'bad' : s.state === 'waiting' ? 'warn' : 'plain'}">${s.state === 'waiting' && s.wait ? s.wait : word[s.state]}</span>`;
+  const html = `<section class="mh-steps gs-guide" aria-label="Your steps">
+    <div class="mh-section-head"><h2>Your steps${p ? ` · ${lbl}` : ''}</h2><span class="muted">Set-up once, then steps 1–3 every month. Go in order: when a step is finished it says <b>✓ Done</b> and the next one is yours.</span></div>
+    <ol class="gs-list">${steps.map((s, i) => `<li class="gs gs-${s.state}${i === now ? ' gs-now' : ''}${now >= 0 && i > now && s.state !== 'done' ? ' gs-later' : ''}"${i === now ? ' aria-current="step"' : ''}>
+      <span class="gs-num" aria-hidden="true">${s.state === 'done' ? '✓' : s.tag.replace(/^Set-up /, '').replace(/^Step /, '')}</span>
+      <div class="gs-body">
+        <div class="gs-top"><span class="ms-tag">${s.tag}</span><h3>${s.title}</h3>${pill(s, i)}</div>
+        <p class="ms-how">${s.how}</p>
+        ${s.facts.filter(Boolean).length ? `<ul class="ms-facts">${s.facts.filter(Boolean).map(f => `<li>${f}</li>`).join('')}</ul>` : ''}
+        ${s.go.length ? `<div class="ms-go">${s.go.map(([h, t, ghost]) => `<a class="btn small${ghost || i !== now ? ' ghost' : ''}" href="${h}"${/figures/.test(h) ? ' data-figtab="figures"' : ''}${/^Write comments/.test(t) ? ' data-stabgo="pending"' : ''}>${t} →</a>`).join('')}</div>` : ''}
+      </div></li>`).join('')}</ol>
+    ${now < 0 && steps.some(s => s.state === 'done') ? `<p class="gs-all">✓ Every step is done${p ? ` for ${lbl}` : ''}.</p>` : ''}</section>`;
+  return { html, now };
 }
 // ---------- My figures & evidence: a person fills in their own figures and attaches the evidence, any time while the month is open.
 // Each KPI goes to their line manager, who approves it (as sent, or with their own figures) or sends it back with a reason (lib/own.js).
@@ -3060,6 +3069,7 @@ async function teamHome(periodId) {
     : r.teamSize ? [`Everything is in for ${lbl}. Check your team's scores.`, '#team/scores', 'See scores']
     : ['Nobody reports to you yet. HR sets who reports to whom.'];
   const done = next[2] === 'See scores';
+  const guide = mgrSteps(r, { p, lbl, missing, k, c, setup, deptHash, src, cm }); // the guided steps, at the top of the Overview
   // how far each person's scorecard has got: completed (figures + evidence) > figures filled in > in progress > not started
   const stageOf = x => !x.of ? '' : x.filled === x.of ? (x.noEvidence ? 'filled' : 'done') : x.filled ? 'progress' : 'none';
   const stages = r.people.reduce((a, x) => { const st = stageOf(x); if (st) a[st]++; return a; }, { done: 0, filled: 0, progress: 0, none: 0 });
@@ -3097,13 +3107,13 @@ async function teamHome(periodId) {
       ${r.teamSize ? `<div class="mh-facts"><span><b>${direct}</b> ${direct === 1 ? 'reports' : 'report'} to you directly</span>${r.teamSize > direct ? `<span><b>${r.teamSize}</b> below you in all</span>` : ''}</div>` : ''}
     </section>` : ''}
     ${closedNote(p)}
+    ${guide.html}
     ${mgrFollow(r)}
     <div id="mgrIssues"></div>
-    <section class="mh-next${done ? ' done' : ''}" aria-label="Next step">
+    ${guide.now >= 0 ? '' : `<section class="mh-next${done ? ' done' : ''}" aria-label="Next step">
       <div class="mh-next-txt"><span class="mh-eyebrow">${p && p.closed ? '🔒 Month closed' : done ? '✓ All in' : 'Next step'}${p ? ` · ${lbl}` : ''}</span><p>${next[0]}</p></div>
       ${next[1] ? `<a class="btn mh-go" href="${next[1]}"${next[3] ? ` data-figtab="${next[3]}"` : ''}${next[2] === 'Write comments' ? ' data-stabgo="pending"' : ''}>${next[2]} →</a>` : ''}
-    </section>
-    ${mgrSteps(r, { p, lbl, missing, k, c, setup, deptHash, src, cm })}
+    </section>`}
     <div class="metrics mh-cards">
       ${p && r.teamSize ? statCard({ href: `#team/figures/${p.id}/all`, tab: 'figures' }, missing, 'Figures still to enter', `${f.in} of ${f.expected} in for ${lbl}`, !missing) : ''}
       ${p && r.teamSize ? statCard({ href: `#team/figures/${p.id}/all`, tab: 'evidence' }, k.evidence, 'KPI results missing evidence', `${k.done} of ${kpiCount} complete (figures + evidence)`, !k.evidence) : ''}
@@ -4956,7 +4966,7 @@ function helpPage() {
     body = section('Once: set-up', [
       item(ICON.db, 'Set-up: where figures come from', "Confirm where each of your department's KPI figures come from. You do this once."),
     ]) + section('Each month, in order', [
-      item(ICON.check, 'Overview', 'Your team at a glance for the month, with what still needs doing. <b>Follow up</b> at the top lists anything wrong — e.g. a JD with fewer than 3 or more than 5 KPIs, or weights not adding up to 100%. In November you only see a warning; <b>from December 2026</b> such a role is <b>locked</b>: you can\'t fill in its figures or scorecards until HR uploads a corrected JD on HR\'s JD template.'),
+      item(ICON.check, 'Overview', 'Your team at a glance for the month. <b>Your steps</b> at the top guide you in order — Set-up A and B once, then steps 1 to 3 every month: a finished step says <b>✓ Done</b>, and the step to do now is marked <b>Do this now</b> with its button. <b>Follow up</b> below it lists anything wrong — e.g. a JD with fewer than 3 or more than 5 KPIs, or weights not adding up to 100%. In November you only see a warning; <b>from December 2026</b> such a role is <b>locked</b>: you can\'t fill in its figures or scorecards until HR uploads a corrected JD on HR\'s JD template.'),
       item(ICON.check, 'Team JDs', 'The JD of every role in your team, as HR uploaded it (only HR uploads JDs — tell HR if one is wrong), and who in your team has read and agreed to their JD. Everyone — you too — reads their own JD and clicks <b>I agree</b> when they sign in, and again whenever HR uploads a new version of it.'),
       item(ICON.check, 'Figures your people send you', 'Your people can send their own figures and evidence for each KPI (My figures &amp; evidence), at any time in the month. On <b>1. Sources of target, figures &amp; evidence</b> each such KPI shows what they sent: <b>✓ Approve</b> (their figures then count), <b>✎ Change &amp; approve</b> (type your own figures; they see what you changed) or <b>✕ Send back</b> with what to correct. <b>Follow up</b> on your Overview lists what is waiting for you.'),
       item(ICON.scale, '1. Sources of target, figures &amp; evidence', 'For each KPI, in order: <b>1.</b> the <b>source of the target</b> — the SOP, SLA or policy the JD names. If HR has not uploaded it yet, upload it there; it is read and checked (right version, the section, does it state the target), and every KPI that names it uses it. A scanned document can\'t be read: open it and say whether it states the target. The figure boxes stay locked until the source is in. A target set each period (e.g. the month\'s sales target) needs that month\'s source of target instead. <b>2.</b> type each person\'s figures. <b>3.</b> attach the evidence you took the figures from.'),
