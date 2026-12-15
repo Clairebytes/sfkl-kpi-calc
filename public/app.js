@@ -928,6 +928,8 @@ const isInv = m => /^\s*100\s*%?\s*[−–-]\s*\(/.test((m && m.formula) || '');
 const twoOf = m => ['percent', 'trend'].includes(m.kind) || (m.kind === 'average' && !!String(m.denominator || '').trim());
 // the figure boxes laid out like the formula, e.g. [ ____ ] ÷ [ ____ ] × 100, with the words for each box (from the JD) greyed under it
 function fxBoxes(m, two, v = {}, lbl = '', extra = '') {
+  // laid out word for word as the JD writes its formula, a box for each part (public/fxlayout.js); else the plain [ ] ÷ [ ] × 100
+  if (two && window.FxLayout) { const h = FxLayout.render(m, v, { lbl, extra }); if (h) return h; }
   // a number, or a sum typed instead ("45/50*100", "=45/50"): what it comes to shows beside the box (public/arith.js, worked out the same on the server)
   const box = (f, words, hint, ph = '______') => `<label class="fx-box"><input data-f="${f}" type="text" autocomplete="off" spellcheck="false" placeholder="${ph}" title="A number, or a sum such as 45/50*100" aria-label="${esc(lbl ? `${lbl}: ` : '')}${esc(words || hint)}" value="${v[f] ?? ''}"${extra}><span class="fx-sum" aria-live="polite"></span><span class="fx-w"${words ? ` title="${esc(words)}"` : ''}>${esc(words || hint)}</span></label>`;
   const op = t => `<span class="fx-op">${t}</span>`;
@@ -936,7 +938,7 @@ function fxBoxes(m, two, v = {}, lbl = '', extra = '') {
   return `<div class="fx">${inv ? op('100 −&nbsp;(') : ''}${box('numerator', m.numerator, 'count')}${op('÷')}${box('denominator', m.denominator, 'total')}${inv ? op(')') : ''}${times ? op('× 100') : ''}</div>`;
 }
 // a saved "count out of total" written the same way: 12 ÷ 15 × 100
-const fxText = (m, num, den) => { const inv = isInv(m), times = inv || isPct(m);
+const fxText = (m, num, den, r) => { const jd = r && window.FxLayout ? FxLayout.text(m, r, n1) : null; if (jd) return jd; const inv = isInv(m), times = inv || isPct(m);
   return `${inv ? '100 − (' : ''}<b>${n1(num)}</b> <span class="muted">÷</span> <b>${n1(den)}</b>${inv ? ')' : ''}${times ? ' <span class="muted">× 100</span>' : ''}`; };
 // the saved figure (r) is already the person's own figure from their form (o): it was approved, or typed in the same
 const sameAsOwn = (r, o) => !!r && !!o && o.value != null && Math.abs((r.value ?? NaN) - o.value) < 1e-9
@@ -1352,12 +1354,12 @@ async function collectPanel(el, periodId, roleId, opts = {}) {
     const tag = !r ? '<span class="pill warn">Still to fill</span>' : typedOver ? '<span class="pill warn">Typed in — replacing the helpdesk number</span>' : isAuto(m) ? '<span class="pill ok">Counted from the helpdesk</span>'
       : /^From Excel/.test(r.entered_by || '') ? '<span class="pill ok">From the sheet</span>' : '<span class="pill ok">✓ Saved</span>';
     // a saved figure is shown locked, as text; Edit opens the boxes again and Cancel puts the saved figure back
-    const view = own ? `<div class="fig-view${r.denominator != null ? ' ratio' : ''}">${r.denominator != null ? fxText(m, r.numerator, r.denominator) : `<b>${m.kind === 'check' ? (r.value ? 'Yes' : 'No') : n1(r.value)}</b>${m.kind !== 'check' && m.unit ? ` <span class="muted">${esc(m.unit)}</span>` : ''}`}</div>` : '';
+    const view = own ? `<div class="fig-view${r.denominator != null ? ' ratio' : ''}">${r.denominator != null ? fxText(m, r.numerator, r.denominator, r) : `<b>${m.kind === 'check' ? (r.value ? 'Yes' : 'No') : n1(r.value)}</b>${m.kind !== 'check' && m.unit ? ` <span class="muted">${esc(m.unit)}</span>` : ''}`}</div>` : '';
     // what the person put on their own figures form (People → Own figures forms): a guide only, the manager types the real figure
     const o = p.own && p.own[m.id];
     // Approve copies it into the real figure (the same save as typing it in); once the saved figure is the same, it says Approved
     const ownFig = !o ? '' : `<div class="own-fig">📝 ${esc(p.name.split(' ')[0])}'s own figure: ${o.value == null ? '<span class="muted">none, only a comment</span>'
-      : o.denominator != null ? `${fxText(m, o.numerator, o.denominator)} = ${n1(o.value)}${unitOf(m)}` : m.kind === 'check' ? `<b>${o.value ? 'Yes' : 'No'}</b>` : `<b>${n1(o.value)}</b>${unitOf(m)}`}${o.note ? ` <span class="muted">— “${esc(o.note)}”</span>` : ''}
+      : o.denominator != null ? `${fxText(m, o.numerator, o.denominator, o)} = ${n1(o.value)}${unitOf(m)}` : m.kind === 'check' ? `<b>${o.value ? 'Yes' : 'No'}</b>` : `<b>${n1(o.value)}</b>${unitOf(m)}`}${o.note ? ` <span class="muted">— “${esc(o.note)}”</span>` : ''}
       ${o.value == null ? '' : ({ approved: ' <span class="pill ok">✓ Approved</span>', rejected: ' <span class="pill bad">Sent back</span>', waiting: ' <span class="pill warn">Waiting for you — see above</span>' })[p.ownReview?.[m.k.id]?.state] || ''}</div>`;
     // data-label: the column name, shown above each box when the table is stacked on a narrow screen
     return `<tr data-row="${key}"${own ? ' class="locked"' : ''}><td class="who" data-label="Person"><b>${esc(p.name)}</b>${p.staff_no ? `<span class="sno">${esc(p.staff_no)}</span>` : ''}</td>
@@ -1547,7 +1549,7 @@ async function collectPanel(el, periodId, roleId, opts = {}) {
 
   for (const [key, vals] of typed) {
     const tr = key !== opts.justSaved && el.querySelector(`tr[data-row="${key}"]`); if (!tr) continue;
-    tr.classList.add('dirty'); tr.classList.remove('locked'); for (const [f, v] of vals) { const i = tr.querySelector(`input[data-f="${f}"]`); if (i) i.value = v; }
+    tr.classList.add('dirty'); tr.classList.remove('locked'); for (const [f, v] of vals) { const i = tr.querySelector(`input[data-f="${f}"]`); if (i) i.value = v; } if (window.FxLayout) FxLayout.fill(tr);
     showCalc(tr);
     // Save all could not save this one: say why, on the row itself
     const why = opts.failed && opts.failed[key];
@@ -1566,10 +1568,10 @@ async function collectPanel(el, periodId, roleId, opts = {}) {
   el.querySelectorAll('tr[data-row] input[data-f]').forEach(i => i.addEventListener('input', () => { const tr = i.closest('tr'); tr.classList.add('dirty'); showCalc(tr); bulkCount(tr.closest('.entry')); }));
   // Edit: open a saved figure's boxes; Cancel: put the saved figure back and lock it again
   el.querySelectorAll('[data-fedit]').forEach(b => b.onclick = () => {
-    const tr = b.closest('tr'); tr.classList.remove('locked'); tr.querySelector('input[data-f]')?.focus();
+    const tr = b.closest('tr'); tr.classList.remove('locked'); tr.querySelector('.fx input:not([type="hidden"]), input[data-f]:not([type="hidden"])')?.focus();
   });
   el.querySelectorAll('[data-fcancel]').forEach(b => b.onclick = () => {
-    const tr = b.closest('tr'); tr.querySelectorAll('input[data-f]').forEach(i => { i.value = i.defaultValue; });
+    const tr = b.closest('tr'); tr.querySelectorAll('input[data-f]').forEach(i => { i.value = i.defaultValue; }); if (window.FxLayout) FxLayout.fill(tr);
     tr.classList.remove('dirty'); tr.classList.add('locked'); showCalc(tr); bulkCount(tr.closest('.entry')); tr.querySelector('[data-fedit]')?.focus();
   });
   // Save all: each waiting row saved the same way as its own Save button, one after another. A row that can't be saved

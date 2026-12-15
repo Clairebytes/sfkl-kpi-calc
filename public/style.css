@@ -1889,3 +1889,7 @@ table.iss-t th { text-align: left; font-weight: 600; color: var(--ink-2); border
 table.iss-t td { vertical-align: top; padding: 8px; border-bottom: 1px solid var(--line, #eee); }
 table.iss-t td:first-child { width: 28%; } table.iss-t .pill { margin-top: 4px; }
 .iss-lock { margin-top: 4px; font-weight: 600; color: #b5482e; font-size: 12.5px; }
+
+/* Dec 2026: figure boxes laid out as the JD writes its formula (public/fxlayout.js) — the JD's own text between the boxes */
+.fx.fx-jd { align-items: flex-start; row-gap: 8px; }
+.fx.fx-jd .fx-t { white-space: normal; max-width: 280px; font-weight: 500; }
