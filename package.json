@@ -26,7 +26,9 @@
     "devs-check": "node scripts/restore-devs.js",
     "devs-apply": "node scripts/restore-devs.js --apply",
     "tell-hod": "node scripts/tell-hod.js",
-    "tell-hod-send": "node scripts/tell-hod.js --send"
+    "tell-hod-send": "node scripts/tell-hod.js --send",
+    "smtp-pass-check": "node scripts/smtp-pass.js",
+    "smtp-pass-move": "node scripts/smtp-pass.js --move"
   },
   "dependencies": {
     "adm-zip": "^0.5.18",

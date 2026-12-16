@@ -3051,11 +3051,11 @@ async function pickJdPage() {
   if (ME.role !== 'manager' || !ME.team.length) { location.replace('#team'); return; }
   const r = await api('/api/team/jdpick'), todo = r.people.filter(p => !p.roleId && !p.sentToHr), toHr = r.people.filter(p => !p.roleId && p.sentToHr), picked = r.people.filter(p => p.roleId);
   const lead = 'The system is <b>not sure which JD</b> these people in your team belong to: their job title on HR\'s staff list is close to a JD in their department, but not the same. You know what they do: pick their JD, or send them to HR if none fits.';
-  const opts = p => { const close = p.jds.filter(j => p.close.includes(j.id)), rest = p.jds.filter(j => !p.close.includes(j.id));
-    const o = j => `<option value="${j.id}"${j.id === p.roleId ? ' selected' : ''}>${esc(j.name)}${j.kpis ? '' : ' (no KPIs yet)'}</option>`;
-    return `<option value=""${p.roleId || p.sentToHr ? '' : ' selected'} disabled>— Pick their JD —</option>
-      <optgroup label="Closest to their job title">${close.map(o).join('')}</optgroup>
-      ${rest.length ? `<optgroup label="Other JDs in ${esc(p.dept)}">${rest.map(o).join('')}</optgroup>` : ''}
+  // every JD in their department, A to Z, in one list (16 Dec 2026: "put all roles in the dept in the dropdown"); the closest to their job title marked ★
+  const opts = p => { const all = [...p.jds].sort((a, b) => a.name.localeCompare(b.name));
+    const o = j => `<option value="${j.id}"${j.id === p.roleId ? ' selected' : ''}>${p.close.includes(j.id) ? '★ ' : ''}${esc(j.name)}${j.kpis ? '' : ' (no KPIs yet)'}${p.close.includes(j.id) ? ' — closest to their job title' : ''}</option>`;
+    return `<option value=""${p.roleId || p.sentToHr ? '' : ' selected'} disabled>— Pick their JD (${all.length} in ${esc(p.dept)}) —</option>
+      <optgroup label="All ${all.length} JDs in ${esc(p.dept)}">${all.map(o).join('')}</optgroup>
       <optgroup label="Send to HR"><option value="nofit"${!p.roleId && p.sentToHr && p.sentWhy !== 'notmine' ? ' selected' : ''}>No JD fits — send to HR</option><option value="notmine"${!p.roleId && p.sentWhy === 'notmine' ? ' selected' : ''}>Not in my department — send to HR</option></optgroup>`; };
   const now = p => p.roleId ? `<span class="pill ok">✓ ${esc(p.role)}</span><div class="muted">picked by ${esc(p.pickedBy || '')}${p.pickedAt ? `, ${esc(fmtDay(p.pickedAt))}` : ''}</div>`
     : p.sentToHr ? `<span class="pill plain">Sent to HR</span><div class="muted">${p.sentWhy === 'notmine' ? 'not in this department' : 'no JD fits'} · by ${esc(p.sentToHr)}</div>` : '<span class="pill warn">Not sure — pick</span>';
@@ -3068,7 +3068,7 @@ async function pickJdPage() {
     return [...by].map(([d, ps]) => `<h3>${esc(d)} <span class="count">${ps.length}</span></h3><div class="wrap"><table class="pick-t"><tr><th>Person</th><th>Their JD</th><th>Now</th><th class="num"></th></tr>${ps.map(row).join('')}</table></div>`).join(''); };
   $('#view').innerHTML = `${myHead('Pick a JD for my people', 'pickjd', lead)}
     <section class="panel"><ol class="steps-plain">
-      <li><b>Pick their JD</b> from their department's JDs. The closest to their job title are at the top.</li>
+      <li><b>Pick their JD</b> from their department's JDs. The list has every JD in their department, A to Z; ★ marks the one closest to their job title.</li>
       <li>Click <b>Save</b>. They get the JD's KPIs and scorecard straight away, and are asked to read the JD and agree when they sign in.</li>
       <li><b>None fits, or not in your department?</b> Pick <b>No JD fits — send to HR</b> or <b>Not in my department — send to HR</b>, and Save. It goes to HR's Follow up: HR picks or uploads their JD, or moves them to the right department.</li></ol>
       <p class="muted">People whose job title is not close to any JD in their department are not listed here: HR picks their JD${r.toHr ? ` (${plural(r.toHr, 'person', 'people')} in your team)` : ''}. You can change your pick until figures or evidence are entered on it; HR can always change it. Every pick is in the activity log.</p>
