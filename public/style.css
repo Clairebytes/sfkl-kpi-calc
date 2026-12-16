@@ -274,7 +274,7 @@ td.tix { background: var(--head); }
 .scorecard th, .scorecard td { border: 1px solid var(--line); }
 .sc-kpis tr.tot td { font-weight: 700; background: var(--head); }
 .sc-box { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; margin: 14px 0; } .sc-box .lines { height: 70px; }
-.sc-sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 26px; }
+.sc-sign { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 26px; }
 .sc-sign div { font-size: 12px; color: var(--muted); display: grid; grid-template-columns: 1fr; gap: 26px; }
 .sc-sign span { border-bottom: 1px solid var(--muted-2); height: 1px; }
 .sc-flag { display: inline-block; margin-bottom: 6px; border: 2px solid var(--warn-ink); color: var(--warn-ink); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 2px 10px; border-radius: var(--r-sm); font-size: 12px; }

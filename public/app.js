@@ -240,8 +240,8 @@ async function home() {
       ${period ? `${t.tdocsOf ? dashMetric(`#figures/${P}`, t.tdocsOf - t.tdocs, 'Sources of target missing', `${t.tdocs} of ${t.tdocsOf} KPIs have one · figures wait for it`, t.tdocs === t.tdocsOf) : ''}
         ${dashMetric(`#todo/figures/${P}`, t.expected - t.figures, 'Figures missing', `${t.figures} of ${t.expected} in`, t.expected === t.figures)}
         ${dashMetric(`#todo/evidence/${P}`, t.evidenceOf - t.evidence, 'Evidence missing', `KPIs without a document · ${t.evidence} of ${t.evidenceOf} have one`, t.evidence === t.evidenceOf)}
-        ${r.needsComments ? dashMetric(`#todo/comments/${P}`, t.people - t.manager, 'Manager comments missing', `B–D written for ${t.manager} of ${t.people}`, t.manager === t.people) : ''}
-        ${r.needsComments ? dashMetric(`#cycle/sign/${P}`, t.manager - t.signedEM, 'Waiting for signatures', `comments written, not yet signed by the line manager and then the employee · ${t.signedEM} of ${t.manager} signed`, t.manager === t.signedEM) : ''}
+        ${r.needsComments ? dashMetric(`#todo/comments/${P}`, t.people - t.manager, 'Manager comments missing', `B &amp; C written for ${t.manager} of ${t.people}`, t.manager === t.people) : ''}
+        ${r.needsComments ? dashMetric(`#cycle/sign/${P}`, t.manager - t.signedEM, 'Waiting for signatures', `comments written, not yet signed by the line manager, the HOD, HR and the employee · ${t.signedEM} of ${t.manager} signed by all four`, t.manager === t.signedEM) : ''}
         ${r.needsComments ? dashMetric(`#cycle/sign/${P}`, t.hrReady, 'Ready for HR to sign', `${t.hrDone} of ${t.people} signed by HR · open HR signatures`, !t.hrReady) : ''}
         ${dashMetric(`#todo/notfinal/${P}`, t.people - t.final, 'Scorecards not final', `${t.final} of ${t.people} final`, t.final === t.people)}`
         : dashMetric('#thismonth', '—', 'No month yet', 'Add the first month', false)}
@@ -304,7 +304,7 @@ async function managementHome(periodId) {
     + (ME.approvals ? `<div class="hint"><b>${plural(ME.approvals, 'KPI revision')} waiting for your approval as Auditor.</b> <a href="#revisions">Open KPI revisions →</a></div>` : '');
   if (!period) { $('#view').innerHTML = `${head}<div class="card">HR has not opened a month yet.</div>`; return; }
   const [r, s, cy] = await Promise.all([api(`/api/reports?period=${period.id}`), api('/api/summary'), api(`/api/cycle/month/${period.id}`)]), T = r.total;
-  // how far each department has got this month: figures, comments B–D, the three signatures (as HR sees it on Scorecard filling)
+  // how far each department has got this month: figures, comments B and C, the four signatures (as HR sees it on Scorecard filling)
   const mt = monthTotals(cy), byDept = Object.fromEntries(mt.depts.map(d => [d.name, d])), needs = cy.needsComments;
   const prog = (n, of) => of ? `${n} of ${of}${bar(n, of)}` : '<span class="muted">—</span>';
   $('#view').innerHTML = `${head}<div class="card filters">${monthSelect('mhP', periods, period.id)}</div>
@@ -315,10 +315,10 @@ async function managementHome(periodId) {
       ${dashMetric(`#cycle/fill/${period.id}`, T.notFinal, 'Not final yet', 'see Scorecard filling', !T.notFinal)}
     </div>
     <h2>Departments</h2>
-    <div class="wrap"><table class="month-depts"><tr><th>Department</th><th>People</th><th>Figures in</th>${needs ? '<th>Comments B–D<div class="th-sub">by the line manager</div></th><th>Signed<div class="th-sub">employee, manager &amp; HR</div></th>' : ''}<th>Final scorecards</th><th>Average score</th><th>Rating of the average</th><th></th></tr>
+    <div class="wrap"><table class="month-depts"><tr><th>Department</th><th>People</th><th>Figures in</th>${needs ? '<th>Comments B &amp; C<div class="th-sub">by the line manager</div></th><th>Signed<div class="th-sub">manager, HOD, HR &amp; employee</div></th>' : ''}<th>Final scorecards</th><th>Average score</th><th>Rating of the average</th><th></th></tr>
       ${r.depts.map(d => { const m = byDept[d.name] || { figures: 0, expected: 0, manager: 0, hrDone: 0, people: 0 };
         return `<tr><td><b>${esc(d.name)}</b></td><td>${d.people}</td><td>${prog(m.figures, m.expected)}</td>
-        ${needs ? `<td>${prog(m.manager, m.people)}</td><td>${prog(m.hrDone, m.people)}</td>` : ''}<td>${d.final} of ${d.people}${bar(d.final, d.people)}</td>
+        ${needs ? `<td>${prog(m.manager, m.people)}</td><td>${prog(m.signedEM || 0, m.people)}</td>` : ''}<td>${d.final} of ${d.people}${bar(d.final, d.people)}</td>
         <td>${d.average != null ? `<b>${n1(d.average)}</b> <span class="muted">/ 100</span>` : '<span class="muted">No final scorecards yet</span>'}</td><td>${ratingPill(d.rating)}</td>
         <td class="num"><div class="row nowrap" style="justify-content:flex-end"><a class="btn ghost small" href="#reports/people/${period.id}/${encodeURIComponent(d.name)}">Scores →</a><a class="btn ghost small" href="#cycle/post/${period.id}/${encodeURIComponent(d.name)}">Scorecards →</a></div></td></tr>`; }).join('')}</table></div>
     <p class="muted">To see each person's figures, comments and signatures, open <a href="#cycle/fill/${period.id}">Scorecard filling</a>; for who has signed, <a href="#cycle/sign/${period.id}">HR signatures</a>.</p>`;
@@ -332,7 +332,7 @@ async function todoPage(tab, periodId) {
   const [s, periods] = await Promise.all([api('/api/summary'), api('/api/periods')]);
   const period = periods.find(p => p.id === periodId) || periods.find(p => p.id === s.month?.id) || periods[0];
   const [list, cy] = period ? await Promise.all([api(`/api/periods/${period.id}/cards`), api(`/api/cycle/month/${period.id}`)]) : [[], null];
-  // per person, from the month's scorecards: KPIs with no document yet; line manager comments (B–D) not written yet (from November 2026)
+  // per person, from the month's scorecards: KPIs with no document yet; line manager comments (B and C) not written yet (from November 2026)
   const cyPeople = cy ? cy.roles.flatMap(r => r.people.map(p => ({ ...p, role: r.name, role_id: r.id, dept: r.dept, kpis: r.kpis }))) : [];
   const evGap = cyPeople.filter(p => p.kpisWithEvidence < p.kpis.length), cmGap = cy && cy.needsComments ? cyPeople.filter(p => !p.comments.manager) : [];
   const roles = s.depts.flatMap(d => d.roles.map(r => ({ ...r, dept: d.name })));
@@ -351,10 +351,13 @@ async function todoPage(tab, periodId) {
   const why = p => !sameAs100(p.roleWeight) ? `The role's KPI weights add up to ${pct(p.roleWeight)}, not 100% — <a href="#role/${p.role_id}">fix the weights →</a>`
     : p.locked ? `🔒 Locked: the role's JD ${esc(p.locked.replace(/^it /, ''))} — upload a corrected JD <a href="#role/${p.role_id}">open the role →</a>`
     : p.srcGap ? `Source of target not uploaded for ${plural(p.srcGap, 'KPI')} <a href="${srcHref(p.dept, period.id)}">upload it →</a>`
-    : p.figures >= p.expected && p.comments && p.comments.needed && !p.comments.manager ? `All figures are in — waiting for the line manager's comments (B, C, D) <a href="#card/${period.id}/${p.role_id}/${p.id}">on the scorecard →</a>`
-    // comments written: the three signatures, in order (HR signs last)
-    : p.figures >= p.expected && p.comments && p.comments.needed && p.comments.signed && !p.comments.done ? (() => { const g = p.comments.signed, wait = !g.manager ? 'the line manager' : !g.employee ? 'the employee (after reading B, C, D)' : '';
-        return wait ? `Comments written — waiting for ${wait} to sign <a href="#card/${period.id}/${p.role_id}/${p.id}">on the scorecard →</a>` : `Signed by the line manager and the employee — ready for HR to sign <a href="#cycle/sign/${period.id}">HR signatures →</a>`; })()
+    : p.figures >= p.expected && p.comments && p.comments.needed && !p.comments.manager ? `All figures are in — waiting for ${p.comments.employee ? "the line manager's comments (B and C)" : "the employee's self-reflection (A)"} <a href="#card/${period.id}/${p.role_id}/${p.id}">on the scorecard →</a>`
+    // comments written: the four signatures, in order (line manager, HOD, HR, employee last)
+    : p.figures >= p.expected && p.comments && p.comments.needed && p.comments.signed && !p.comments.done ? (() => { const g = p.comments.signed;
+        if (p.comments.escalated) return `The employee disagrees with the rating — HR follows it up <a href="#card/${period.id}/${p.role_id}/${p.id}">on the scorecard →</a>`;
+        if (g.manager && g.hod && !g.hr) return `Signed by the line manager and the HOD — ready for HR to sign <a href="#cycle/sign/${period.id}">HR signatures →</a>`;
+        const wait = !g.manager ? 'the line manager to sign B and C' : !g.hod ? 'the HOD to write and sign D' : 'the employee to answer E and sign';
+        return `Waiting for ${wait} <a href="#card/${period.id}/${p.role_id}/${p.id}">on the scorecard →</a>`; })()
     : `${p.expected - p.figures} of ${p.expected} ${p.expected === 1 ? 'figure' : 'figures'} missing${period.closed ? ' (month closed)' : ''}`;
   const card = p => `<a class="btn small ghost" href="#card/${period.id}/${p.role_id}/${p.id}">View scorecard</a>`;
   const who = p => `<td class="who" data-q="${esc(`${p.name} ${p.staff_no || ''} ${p.role}`.toLowerCase())}"><b>${esc(p.name)}</b>${p.staff_no ? ` <span class="muted">${esc(p.staff_no)}</span>` : ''}<div class="muted">${esc(p.role)}</div></td>`;
@@ -374,7 +377,7 @@ async function todoPage(tab, periodId) {
         : `<div class="hint good">✓ Every scorecard for ${esc(period.label)} is final.</div>`)
     : tab === 'final' ? (final.length ? grouped(final, rows => `<tr><th>Person</th><th class="num">Score</th><th>Rating</th><th></th></tr>${rows.map(p => `<tr>${who(p)}
         <td class="num"><b>${n1(p.earned)}</b> <span class="muted">/ 100</span></td><td>${ratingPill(p.rating)}</td><td class="num">${card(p)}</td></tr>`).join('')}`)
-        : `<div class="card muted">No scorecard is final yet for ${esc(period.label)}. A scorecard is final once every figure is in and the role's weights add up to 100% (from November 2026, also once the line manager has written comments B, C and D).</div>`)
+        : `<div class="card muted">No scorecard is final yet for ${esc(period.label)}. A scorecard is final once every figure is in and the role's weights add up to 100% (from November 2026, also once A to D are written and the line manager, the HOD, HR and the employee have signed).</div>`)
     : tab === 'figures' ? (short.length ? `${byRole.length > short.length ? `<p class="muted">${plural(byRole.length - short.length, 'role has', 'roles have')} all ${byRole.length - short.length === 1 ? 'its' : 'their'} figures in, so ${byRole.length - short.length === 1 ? 'it is' : 'they are'} not listed.</p>` : ''}
         ${grouped(short.map(r => ({ ...r, role: r.name })), rows => `<tr><th>Role</th><th class="num">People</th><th>Figures in</th><th class="num">Missing</th><th></th></tr>${rows.map(r => `<tr><td class="who" data-q="${esc(r.name.toLowerCase())}"><b>${esc(r.name)}</b></td>
         <td class="num">${r.people}</td><td>${r.figures} of ${r.expected}${bar(r.figures, r.expected)}</td><td class="num"><b>${r.expected - r.figures}</b></td>
@@ -386,10 +389,10 @@ async function todoPage(tab, periodId) {
         <td class="num">${period.closed ? '<span class="muted">Month closed</span>' : `<a class="btn small" href="${figuresHref(p)}">${can.hr() ? 'Attach evidence' : 'See figures'} →</a>`}</td></tr>`).join('')}`)
         : `<div class="hint good">✓ Every KPI on every scorecard for ${esc(period.label)} has evidence.</div>`)
     : tab === 'comments' ? (!cy || !cy.needsComments ? `<div class="hint">${esc(period.label)} does not need the line manager's comments to be final — they start with November 2026.</div>`
-        : cmGap.length ? grouped(cmGap, rows => `<tr><th>Person</th><th>Line manager (writes B–D)</th><th>Figures in</th><th></th></tr>${rows.map(p => `<tr>${who(p)}
+        : cmGap.length ? grouped(cmGap, rows => `<tr><th>Person</th><th>Line manager (writes B &amp; C)</th><th>Figures in</th><th></th></tr>${rows.map(p => `<tr>${who(p)}
         <td>${p.reports_to ? esc(p.reports_to.name) : '<span class="muted">nobody set — HR to fix the reporting line</span>'}</td>
         <td>${p.figures} of ${p.expected}${bar(p.figures, p.expected)}</td><td class="num">${card(p)}</td></tr>`).join('')}`)
-        : `<div class="hint good">✓ The line managers have written B, C and D on every scorecard for ${esc(period.label)}.</div>`)
+        : `<div class="hint good">✓ The line managers have written B and C on every scorecard for ${esc(period.label)}.</div>`)
     : tab === 'weights' ? (badW.length ? grouped(badW.map(r => ({ ...r, role: r.name })), rows => `<tr><th>Role</th><th>What is wrong</th><th></th></tr>${rows.map(r => `<tr><td class="who" data-q="${esc(r.name.toLowerCase())}"><b>${esc(r.name)}</b><div class="muted">${r.file.startsWith('manual:') ? 'Typed in — no JD' : esc(r.file)}</div></td>
         <td>${r.issues.filter(i => i.level === 'error').map(i => `<div>✕ ${esc(i.text)}</div>`).join('')}</td><td class="num"><a class="btn small" href="#role/${r.id}">Open the role →</a></td></tr>`).join('')}`)
         : '<div class="hint good">✓ Every role\'s KPI weights add up to 100%.</div>')
@@ -397,11 +400,11 @@ async function todoPage(tab, periodId) {
         <td>${r.agreed} of ${r.measures}${bar(r.agreed, r.measures)}</td><td class="num"><b>${r.measures - r.agreed}</b></td><td class="num"><a class="btn small" href="#role/${r.id}">Open the role →</a></td></tr>`).join('')}`)
         : `<div class="hint good">✓ All ${s.counts.measures} calculations are agreed.</div>`);
   const lead = { all: 'Everyone\'s scorecard for the month on one page, department by department: their score, rating, and whether it is final. Click View scorecard for the full card.',
-    notfinal: 'Everyone whose scorecard is not final yet, and why. A scorecard is final once every figure is in and the role\'s KPI weights add up to 100% — from November 2026 also once each KPI has its source of target, the line manager has written B, C and D, and the employee, the line manager and HR have signed.',
-    final: 'Everyone whose scorecard is final: every figure is in, their role\'s weights add up to 100% and (from November 2026) the scorecard is signed by the line manager, then the employee, and HR last.',
+    notfinal: 'Everyone whose scorecard is not final yet, and why. A scorecard is final once every figure is in and the role\'s KPI weights add up to 100% — from November 2026 also once each KPI has its source of target, the employee has written A, the line manager B and C, the HOD D, and the line manager, the HOD, HR and the employee have signed, in that order.',
+    final: 'Everyone whose scorecard is final: every figure is in, their role\'s weights add up to 100% and (from November 2026) the scorecard is signed by the line manager, then the HOD, then HR, and the employee last.',
     figures: 'The roles still waiting for monthly figures. Open a role\'s department to fill them in.',
     evidence: 'Everyone with a KPI that has no evidence document yet (their own, or one for everyone in the role), and which KPIs.',
-    comments: 'Everyone whose line manager has not written comments B, C and D yet. From November 2026 a scorecard is only final once they are written. Only the line manager can write them, on the person\'s scorecard.',
+    comments: 'Everyone whose line manager has not written comments B and C yet (they write them after the employee\'s self-reflection, A). From November 2026 a scorecard is only final once they are written. Only the line manager can write them, on the person\'s scorecard; the HOD writes D after.',
     calcs: 'The roles with KPI calculations HR has not agreed yet. Open a role to check and agree them.',
     weights: 'The roles whose KPI weights do not add up to 100%. Nobody in them can get a final score until it is fixed — usually in the JD, then Replace the JD.' }[tab];
   $('#view').innerHTML = `${pageHead('Follow-ups', `<b>${esc(TODO_TABS.find(t => t[0] === tab)[1])}:</b> ${lead}`, `<div class="head-actions">${tab === 'all' && period ? `<a class="btn" href="#scores/${period.id}">Scores →</a>` : ''}<a class="btn ghost" href="#">← Dashboard</a></div>`)}
@@ -1794,7 +1797,7 @@ function bindScoreRows(periodId) {
   }
 }
 
-// a person's comments B–D: written, ready to write (every figure is in), or waiting for the figures
+// a person's comments B and C (the line manager's): written, ready to write (every figure is in), or waiting for the figures
 const figsIn = (s, p) => s.kpis.reduce((a, k) => a + k.measures.filter(m => p.results[m.id]).length, 0);
 const figsOf = s => s.kpis.reduce((a, k) => a + k.measures.length, 0);
 function cmCell(s, p, { big = false } = {}) {
@@ -1810,7 +1813,7 @@ function cmCell(s, p, { big = false } = {}) {
 function summaryTable(s) {
   return `<div class="wrap"><table class="sum">
     <tr><th>Person</th>${s.kpis.map(k => `<th class="num">${k.no}. ${esc(k.name)}<div class="muted-h">weight ${n1(k.weight)}</div></th>`).join('')}
-      <th class="num">Total</th><th>Comments B–D<div class="muted-h">line manager</div></th><th>Status</th><th>Rating</th><th></th></tr>
+      <th class="num">Total</th><th>Comments B &amp; C<div class="muted-h">line manager</div></th><th>Status</th><th>Rating</th><th></th></tr>
     ${s.people.map(p => `<tr class="click${isOpen(p.id) ? ' opened' : ''}" data-person="${p.id}" data-final="${p.rating ? 1 : 0}" tabindex="0" aria-expanded="${isOpen(p.id)}"><td><span class="caret" aria-hidden="true">${isOpen(p.id) ? '▾' : '▸'}</span> <b>${esc(p.name)}</b></td>
       ${s.kpis.map(k => { const x = p.kpis[k.id]; return `<td class="num">${x ? `<b>${n1(x.weighted_score)}</b> <span class="muted">/ ${n1(k.weight)}</span>` : '<span class="pill warn">no figure</span>'}</td>`; }).join('')}
       <td class="num"><b>${n1(p.earned)}</b> <span class="muted">/ ${n1(p.withData)}</span>${!p.complete && p.ofAvailable != null ? '<div class="muted">provisional</div>' : ''}</td>
@@ -1963,7 +1966,7 @@ async function cardPage(periodId, roleId, empId, mine = null) {
         Points = KPI score × weight. Rating (SFKL 5-point): ${s.levels.map(l => `L${l.level} ${l.min}+`).join(' · ')}.
         ${SYSTEMS && s.imported ? `Helpdesk figures as imported on ${new Date(s.imported).toLocaleString('en-GB')}.` : ''}</p>
       <div id="scNotes"><div class="muted noprint">Loading the comments…</div></div>
-      <div class="sc-sign" id="scSign"><div>Employee<span></span>Date</div><div>Line manager<span></span>Date</div><div>HR<span></span>Date</div></div>
+      <div class="sc-sign" id="scSign"><div>Line manager<span></span>Date</div><div>HOD<span></span>Date</div><div>HR<span></span>Date</div><div>Employee<span></span>Date</div></div>
       <div class="sc-foot">${s.period.closed ? `Month closed ${esc(when(s.period.closed_at))} — final for the month · ` : ''}Printed ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · SFKL KPI &amp; Performance System · Confidential</div>
     </div>`;
   $('#print').onclick = () => window.print();
@@ -2740,7 +2743,7 @@ async function teamFigures(periodId, who, roleId = null) {
       const tr = sum.closest('tr'); if (tr) tr.hidden = +d[figTab] === 0;
       const miss = document.querySelector(`[data-miss="${el.dataset.collect}"]`);
       sum.innerHTML = !kpis ? '<span class="muted">Nothing to fill in</span>' : `<span class="rs-prog"><span><b>${d.done} of ${kpis}</b> KPIs done</span>${bar(+d.done, kpis)}</span>`;
-      if (one && $('#tfNext')) $('#tfNext').innerHTML = kpis && !+d.pending ? `<div class="hint good cm-next">✓ All figures and evidence are in for ${esc(one.name)}. <b>Next: write your comments B, C and D</b> for each person. <a class="btn small" href="#team/scores/${periodId}" data-stabgo="pending">Write comments →</a></div>` : '';
+      if (one && $('#tfNext')) $('#tfNext').innerHTML = kpis && !+d.pending ? `<div class="hint good cm-next">✓ All figures and evidence are in for ${esc(one.name)}. <b>Next: once each person has written their self-reflection (A), write your comments B and C</b>. <a class="btn small" href="#team/scores/${periodId}" data-stabgo="pending">Write comments →</a></div>` : '';
       if (miss) miss.innerHTML = !kpis ? '' : d.locked ? '<span class="pill bad">🔒 Locked — the JD needs 3 to 5 KPIs adding up to 100%</span>' : `${+d.targets ? `<span class="pill bad">${plural(+d.targets, 'KPI')} — source of target missing</span>` : ''}${+d.figures ? `<span class="pill warn">${plural(+d.figures, 'KPI')} — figures missing</span>` : ''}${+d.evidence ? `<span class="pill ev-miss">${plural(+d.evidence, 'KPI')} — evidence missing</span>` : ''}${!+d.pending ? '<span class="pill ok">✓ All done</span>' : ''}`;
     }
   };
@@ -2813,12 +2816,17 @@ function mgrFollowItems(r) {
     const names = l => esc(l.slice(0, 4).map(x => x.name.split(' ')[0]).join(', ')) + (l.length > 4 ? ` +${l.length - 4}` : '');
     for (const [roleId, ps] of roles) {
       const role = ps[0].role, figs = ps.filter(x => x.filled < x.of && !x.srcGap), ev = ps.filter(x => x.filled === x.of && x.noEvidence);
-      const cm = ps.filter(x => x.comments && x.comments.needed && !x.comments.manager && !x.srcGap && x.filled === x.of);
-      const sg = ps.filter(x => x.comments && x.comments.needed && x.comments.manager && x.comments.signed && !x.comments.signed.manager && !x.srcGap && x.filled === x.of);
+      // B and C: after the employee's self-reflection (A); D: the HOD (the line manager's own manager) after the line manager has signed
+      const ready = x => x.comments && x.comments.needed && !x.srcGap && x.filled === x.of && x.comments.signed;
+      const mine = x => !(ME.direct && ME.direct.length) || ME.direct.includes(x.id); // B and C: their own line manager only
+      const cm = ps.filter(x => ready(x) && mine(x) && x.comments.employee && !x.comments.manager && !x.comments.signed.manager);
+      const sg = ps.filter(x => ready(x) && mine(x) && x.comments.manager && !x.comments.signed.manager);
+      const hd = ps.filter(x => ready(x) && ME.person && x.comments.hodId === ME.person.id && x.comments.signed.manager && !x.comments.signed.hod);
       if (open && figs.length) todo.push({ where: role, sub: `${plural(figs.length, 'person', 'people')}`, what: `Figures still missing for ${names(figs)} (${plural(figs.reduce((a, x) => a + x.of - x.filled, 0), 'figure')}).`, go: [`#team/figures/${P}/role/${roleId}`, 'Enter figures →', 'figures'] });
       if (open && ev.length) todo.push({ where: role, sub: `${plural(ev.length, 'person', 'people')}`, what: `Evidence not attached for ${names(ev)}.`, go: [`#team/figures/${P}/role/${roleId}`, 'Attach evidence →', 'evidence'] });
-      if (cm.length) todo.push({ where: role, sub: `${plural(cm.length, 'person', 'people')}`, what: `All figures are in — write your comments B, C and D for ${names(cm)}.`, go: [`#team/scores/${P}`, 'Write comments →', null, 'pending'] });
-      if (open && sg.length) todo.push({ where: role, sub: `${plural(sg.length, 'person', 'people')}`, what: `Comments written — sign the scorecard of ${names(sg)} (Save &amp; sign under your comments).`, go: [`#team/scores/${P}`, 'Sign →', null, 'pending'] });
+      if (cm.length) todo.push({ where: role, sub: `${plural(cm.length, 'person', 'people')}`, what: `${names(cm)} ${cm.length === 1 ? 'has' : 'have'} written their self-reflection (A) — write your comments B and C.`, go: [`#team/scores/${P}`, 'Write comments →', null, 'pending'] });
+      if (open && sg.length) todo.push({ where: role, sub: `${plural(sg.length, 'person', 'people')}`, what: `Comments B and C saved as a draft — submit them for ${names(sg)} (that is your signature).`, go: [`#team/scores/${P}`, 'Submit →', null, 'pending'] });
+      if (open && hd.length) todo.push({ where: role, sub: `${plural(hd.length, 'person', 'people')}`, what: `As HOD, write D (your recommendation) for ${names(hd)}: their line manager has signed B and C.`, go: [`#team/scores/${P}/all`, 'Write D →', null, 'pending'] });
     }
   }
   return { bad, todo, n: bad.length + todo.length };
@@ -2940,9 +2948,9 @@ function mgrSteps(r, { p, lbl, missing, k, c, setup, deptHash, src, cm }) {
         src.needed && src.ok < src.of ? '<span class="muted">KPIs without a source of target stay locked</span>' : ''],
       go: open ? [[`#team/figures/${P}/all`, 'Enter figures & evidence']] : [] });
     steps.push({ tag: 'Step 3', title: 'Comments & scores',
-      how: `The scores are worked out for you. Open each person's scorecard, read their self-reflection (A), then write <b>B</b> strengths, <b>C</b> areas to improve and <b>D</b> your recommendation.${cm.needed ? ' A scorecard is final once your comments are in.' : ''}`,
+      how: `The scores are worked out for you. Each person writes their self-reflection (A) first. Then open their scorecard and write <b>B</b> strengths and <b>C</b> areas to improve, and submit them. For the people below your direct reports, you write <b>D</b> (your recommendation as HOD) after their line manager has signed.`,
       state: c.notFinal ? 'todo' : 'done',
-      facts: [cm.needed ? `<b>${cm.manager}</b> of ${cm.of} with your comments B–D` : '', cm.needed ? `${cm.employee} wrote their self-reflection (A)` : '', `<b>${c.final}</b> of ${plural(c.final + c.notFinal, 'scorecard')} final`],
+      facts: [cm.needed ? `<b>${cm.manager}</b> of ${cm.of} with comments B and C` : '', cm.needed ? `${cm.employee} wrote their self-reflection (A)` : '', `<b>${c.final}</b> of ${plural(c.final + c.notFinal, 'scorecard')} final`],
       go: [[`#team/scores/${P}`, cm.needed && open ? 'Write comments & see scores' : 'See scores']] });
   }
   if (!steps.length) return { html: '', now: -1 };
@@ -3064,7 +3072,7 @@ async function teamHome(periodId) {
     : r.teamSize && src.needed && src.ok < src.of ? [`Give the source of target for ${plural(src.of - src.ok, 'KPI')}: upload the SOP, SLA or policy the target comes from, then pick it and the section on each KPI. Its figures open once it has one.`, `#team/figures/${p.id}/all`, 'Give the sources', 'figures']
     : r.teamSize && missing ? [`Enter the ${plural(missing, 'figure')} still missing for ${lbl}.`, `#team/figures/${p.id}/all`, 'Enter figures', 'figures']
     : r.teamSize && k.evidence ? [`Attach the evidence for ${plural(k.evidence, 'KPI result')}: the figures are in, but not the document they were taken from.`, `#team/figures/${p.id}/all`, 'Attach evidence', 'evidence']
-    : r.teamSize && cm.needed && cm.manager < cm.of ? [`Write your comments B, C and D on ${plural(cm.of - cm.manager, 'scorecard')}: a scorecard is final only once they are written.`, `#team/scores/${p.id}`, 'Write comments']
+    : r.teamSize && cm.needed && cm.manager < cm.of ? [`Comments B and C are still to be written on ${plural(cm.of - cm.manager, 'scorecard')} (after each person's self-reflection, A): a scorecard is final only once they are written.`, `#team/scores/${p.id}`, 'Write comments']
     : setup.unsourced ? [`Say where the figures come from for ${plural(setup.unsourced, 'KPI')} in ${esc(dept.name)}.`, deptHash, 'Answer now']
     : r.teamSize ? [`Everything is in for ${lbl}. Check your team's scores.`, '#team/scores', 'See scores']
     : ['Nobody reports to you yet. HR sets who reports to whom.'];
@@ -3163,13 +3171,13 @@ async function teamHome(periodId) {
 // the tabs on Scores & comments: Scores (the KPI tables, as always) · Pending comments · Final scorecards & comments
 let scTab = 'scores'; // kept while moving around the app
 let BACK = null; // the list page the person came from — the scorecard's back link returns there
-// still to sign, in the order they sign: the line manager, then the employee, then HR
-const unsignedBy = c => c && c.signed ? [!c.signed.manager && 'line manager', !c.signed.employee && 'employee', !c.signed.hr && 'HR'].filter(Boolean) : [];
-const waitWhy = c => !c || !c.needed ? '' : !c.manager ? 'waiting for the line manager\'s comments (B, C, D)' : unsignedBy(c).length ? `waiting for the signature of the ${unsignedBy(c).join(', ').replace(/, ([^,]*)$/, ' and $1')}` : '';
+// still to sign, in the order they sign: the line manager, the HOD, HR, then the employee
+const unsignedBy = c => c && c.signed ? [!c.signed.manager && 'line manager', !c.signed.hod && 'HOD', !c.signed.hr && 'HR', !c.signed.employee && 'employee'].filter(Boolean) : [];
+const waitWhy = c => !c || !c.needed ? '' : c.escalated ? 'the employee disagrees with the rating — HR follows it up' : !c.employee ? 'waiting for the employee\'s self-reflection (A)' : !c.manager ? 'waiting for the line manager\'s comments (B and C)' : c.signed && c.signed.manager && !c.hod ? 'waiting for the HOD\'s recommendation (D)' : unsignedBy(c).length ? `waiting for the signature of the ${unsignedBy(c).join(', ').replace(/, ([^,]*)$/, ' and $1')}` : '';
 document.addEventListener('click', e => { const a = e.target.closest('[data-stabgo]'); if (a) scTab = a.dataset.stabgo; });
 function scTabs(sets, periodId, closed) {
   const all = sets.flatMap(s => s.people.map(p => ({ s, p })));
-  // waiting for the line manager's comments: every figure in, every source of target given, comments B–D not written yet
+  // waiting for the line manager's comments: every figure in, every source of target given, comments B and C not written yet
   const pending = all.filter(({ s, p }) => p.comments && p.comments.needed && !p.comments.done && !p.srcGap && figsOf(s) === figsIn(s, p));
   const final = all.filter(({ p }) => p.rating);
   const waiting = all.filter(({ s, p }) => p.comments && p.comments.needed && !p.comments.manager && (p.srcGap || figsOf(s) > figsIn(s, p))).length;
@@ -3180,29 +3188,33 @@ function scTabs(sets, periodId, closed) {
   const card = (x, act) => `<a class="sc-tile" href="${href(x)}"><span class="sc-tile-top"><b>${esc(x.p.name)}</b>${x.p.rating ? ratingPill(x.p.rating) : ''}</span>
       <span class="muted">${esc(x.s.role.name)}</span>
       <span class="sc-tile-score">Score ${scoreOf(x.p)}</span>
-      <span class="sc-tile-a">${x.p.comments && x.p.comments.employee ? '✓ Self-reflection (A) written' : '<span class="muted">No self-reflection (A) yet — it is optional</span>'}</span>
-      ${x.p.comments && x.p.comments.signed ? `<span class="sc-tile-sig">${[['employee', 'Employee'], ['manager', 'Line manager'], ['hr', 'HR']].map(([k, l]) => `<span class="${x.p.comments.signed[k] ? 'sig-yes' : 'sig-no'}">${x.p.comments.signed[k] ? '✓' : '○'} ${l}</span>`).join('')}</span>` : ''}
+      <span class="sc-tile-a">${x.p.comments && x.p.comments.employee ? '✓ Self-reflection (A) written' : '<span class="muted">No self-reflection (A) yet — needed before B and C</span>'}</span>
+      ${x.p.comments && x.p.comments.signed ? `<span class="sc-tile-sig">${[['manager', 'Line manager'], ['hod', 'HOD'], ['hr', 'HR'], ['employee', 'Employee']].map(([k, l]) => `<span class="${x.p.comments.signed[k] ? 'sig-yes' : 'sig-no'}">${x.p.comments.signed[k] ? '✓' : '○'} ${l}</span>`).join('')}</span>` : ''}
       <span class="btn small${act ? '' : ' ghost'}">${act || 'View scorecard'} →</span></a>`;
   const body = scTab === 'pending'
-    ? `<p class="muted tab-note">A scorecard appears here once all its figures are in. Click it: read their self-reflection (A), write your comments B, C and D, then click <b>Save &amp; sign</b>. Once the employee, you and HR have all signed it moves to <b>Final scorecards &amp; comments</b>.</p>
+    ? `<p class="muted tab-note">A scorecard appears here once all its figures are in. Click it. For your direct reports: read their self-reflection (A), write B and C, then click <b>Submit B &amp; C</b> (that is your signature). For people further down, once their line manager has signed you write <b>D</b> as HOD and submit it. Then HR signs, and the employee answers E and signs last; then it moves to <b>Final scorecards &amp; comments</b>.</p>
       ${pending.length ? `<div class="sc-tiles">${pending.map(x => card(x, closed ? 'Open scorecard'
-          // someone further down: their own line manager writes and signs B–D ("Everyone below you")
-          : teamSplit() && !ME.direct.includes(x.p.id) ? (!x.p.comments.manager ? 'Waiting for their line manager\'s comments' : `Waiting for ${unsignedBy(x.p.comments).join(' & ')}`)
-          : !x.p.comments.manager ? '✍ Write comments' : !x.p.comments.signed.manager ? '✍ Sign' : `Waiting for ${unsignedBy(x.p.comments).join(' & ')}`)).join('')}</div>`
+          // someone further down: their own line manager writes B and C; this manager writes D when they are the HOD
+          : teamSplit() && !ME.direct.includes(x.p.id) ? (ME.person && x.p.comments.hodId === ME.person.id && x.p.comments.signed.manager && !x.p.comments.signed.hod ? '✍ Write D (HOD)'
+            : !x.p.comments.signed.manager ? 'Waiting for their line manager\'s comments' : `Waiting for ${unsignedBy(x.p.comments).join(' & ')}`)
+          : x.p.comments.signed.manager && ME.person && x.p.comments.hodId === ME.person.id && !x.p.comments.signed.hod ? '✍ Write D'
+          : !x.p.comments.employee && !x.p.comments.signed.manager ? 'Waiting for their self-reflection (A)'
+          : !x.p.comments.signed.manager ? '✍ Write B &amp; C' : `Waiting for ${unsignedBy(x.p.comments).join(' & ')}`)).join('')}</div>`
         : `<p class="tab-none neutral">No scorecard is waiting for your comments${waiting ? ` — ${plural(waiting, 'person', 'people')} still ${waiting === 1 ? 'has' : 'have'} figures or sources of target missing. <a href="#team/figures/${periodId}" data-figtab="pending">Fill them in →</a>` : '.'}</p>`}`
     : scTab === 'progress'
     // everyone in this view, one line each: how far their scorecard has got, step by step
-    ? `<p class="muted tab-note">How far each scorecard has got: figures, the employee's self-reflection (A), the line manager's comments (B–D), the three signatures, then final. Click a person to open their scorecard.</p>
-      <div class="wrap"><table class="cy-table sc-prog"><tr><th>Person</th><th>KPI role</th><th>Figures in</th><th>A. Employee</th><th>B–D. Line manager</th><th>Signatures</th><th>Status</th></tr>
+    ? `<p class="muted tab-note">How far each scorecard has got: figures, the employee's self-reflection (A), the line manager's comments (B and C), the HOD's recommendation (D), the four signatures, then final. Click a person to open their scorecard.</p>
+      <div class="wrap"><table class="cy-table sc-prog"><tr><th>Person</th><th>KPI role</th><th>Figures in</th><th>A. Employee</th><th>B &amp; C. Line manager</th><th>D. HOD</th><th>Signatures</th><th>Status</th></tr>
       ${all.map(x => { const { s, p } = x, c = p.comments, n = figsIn(s, p), of = figsOf(s);
         return `<tr class="cy-row" data-href="${href(x)}" tabindex="0" role="link" aria-label="Open the scorecard of ${esc(p.name)}"><td><b>${esc(p.name)}</b>${p.reports_to && p.reports_to.name ? `<div class="muted">Reports to ${esc(p.reports_to.name)}</div>` : ''}</td><td>${esc(s.role.name)}</td>
           <td>${bar(n, of)}<span class="muted">${n} of ${of}</span>${p.srcGap ? '<div class="muted">source of target missing</div>' : ''}</td>
           <td>${c && c.employee ? '<span class="pill ok">✓ Written</span>' : '<span class="muted">—</span>'}</td>
           <td>${c && c.manager ? '<span class="pill ok">✓ Written</span>' : c && c.needed ? '<span class="pill warn">Not yet</span>' : '<span class="muted">—</span>'}</td>
+          <td>${c && c.hod ? '<span class="pill ok">✓ Written</span>' : c && c.needed ? '<span class="pill warn">Not yet</span>' : '<span class="muted">—</span>'}</td>
           <td>${c && c.needed ? sigMarks(c) : '<span class="muted">—</span>'}</td>
           <td>${p.rating ? `<span class="pill ok">✓ Final</span> ${ratingPill(p.rating)}` : `<span class="pill warn">Not final</span><div class="muted">${p.locked ? '🔒 locked — the JD needs 3 to 5 KPIs at 100%' : p.srcGap ? 'source of target missing' : n < of ? `${of - n} ${of - n === 1 ? 'figure' : 'figures'} missing` : esc(waitWhy(c)) || 'not final yet'}</div>`}</td></tr>`; }).join('')}</table></div>`
     : scTab === 'final'
-    ? `<p class="muted tab-note">Scorecards with every figure in, your comments written, and signed by the employee, you and HR. Click one to read or print it.</p>
+    ? `<p class="muted tab-note">Scorecards with every figure in, A to E written, and signed by the line manager, the HOD, HR and the employee. Click one to read or print it.</p>
       ${final.length ? `<div class="sc-tiles">${final.map(x => card(x, '')).join('')}</div>` : '<p class="tab-none neutral">No scorecard is final yet this month.</p>'}`
     : `<div class="muted" style="margin:10px 0 6px">Click a person (or press Enter on their row) to see how their score was worked out.</div>
       ${sets.map(s => `<section class="mgr-role"><h2 class="role-h"><span>${esc(s.role.name)}</span><span class="dept-tag">${esc(s.role.dept || '')}</span></h2>${summaryTable(s)}</section>`).join('')}`;
@@ -3223,7 +3235,7 @@ async function teamScores(periodId, who) {
   const ppl = sets.flatMap(s => s.people), final = ppl.filter(p => p.rating).length;
   const gaps = sets.reduce((a, s) => a + s.people.reduce((b, p) => b + s.kpis.reduce((c, k) => c + k.measures.filter(m => !p.results[m.id]).length, 0), 0), 0);
   const closed = (periods.find(p => p.id === periodId) || {}).closed;
-  $('#view').innerHTML = `${myHead('Scores &amp; comments', 'scores', `The scores of the ${plural(direct.length, 'person', 'people')} ${split && !all ? 'who report straight to you' : 'below you'}, for the month. Click a person to see how their score was worked out. Once their figures are all in, their scorecard moves to <b>Pending comments</b>: open it and write your comments B, C and D.${split && !all ? ' For the others below you, pick <b>Everyone below you</b>.' : all ? ' Comments B, C and D are written by each person\'s own line manager.' : ''}`)}
+  $('#view').innerHTML = `${myHead('Scores &amp; comments', 'scores', `The scores of the ${plural(direct.length, 'person', 'people')} ${split && !all ? 'who report straight to you' : 'below you'}, for the month. Click a person to see how their score was worked out. Once their figures are all in and they have written their self-reflection (A), open their scorecard from <b>Pending comments</b> and write B and C.${split && !all ? ' For the others below you (where you write D as HOD), pick <b>Everyone below you</b>.' : all ? ' B and C are written by each person\'s own line manager; you write D for the people whose line manager reports to you.' : ''}`)}
     <div class="card filters scope-bar"><label class="field">Month<select id="tsP">${periods.map(p => `<option value="${p.id}"${p.id === periodId ? ' selected' : ''}>${esc(p.label)}${p.closed ? " · closed" : ""}</option>`).join('')}</select></label>
       ${split ? whoSwitch(`#team/scores/${periodId}`, `#team/scores/${periodId}/all`, all, 'Whose scores to show') : ''}</div>
     ${closedNote(periods.find(p => p.id === periodId))}
@@ -3375,16 +3387,15 @@ async function reportsPage(tab, periodId, dept) {
 //   3. Final scorecards: the finished scorecards, with their evidence files by name and the comments
 const CY_TABS = [['pre', '1. Targets and sources of target', 'What each role is scored on: every KPI and target from the uploaded JD, what each target is based on (an SLA, a policy, the period\'s target…), whether its source of target is attached (needed before the figures), and the figures to be filled each month with where they come from.'],
   ['fill', '2. Scorecard filling', 'How far the month has got for each person: each figure, who entered it and where it came from, the evidence file behind it, and the review comments.'],
-  ['sign', '3. HR signatures', 'Sign the scorecards here. A scorecard is ready for HR once every figure is in, the line manager has written B, C and D, and the employee and the line manager have both signed it. HR signs last; then it is final.'],
+  ['sign', '3. HR signatures', 'Sign the scorecards here. A scorecard is ready for HR once every figure is in, the employee has written A, the line manager has written and signed B and C, and the HOD has written and signed D. After HR, the employee answers E and signs last; then it is final.'],
   ['post', '4. Final scorecards', 'The finished scorecards for the month, each with its evidence files (by name) and the review comments.']];
 const cyOpen = new Set(); // people opened on tabs 2 and 3 (kept while the page redraws)
 let hrTab = 'ready'; // HR signatures: ready · waiting · done (kept while the page redraws)
-// a scorecard's three signatures as small ✓ / ○ marks (employee, line manager, HR)
-const sigMarks = c => c && c.signed ? `<span class="sc-tile-sig">${[['employee', 'Employee'], ['manager', 'Line manager'], ['hr', 'HR']].map(([k, l]) => `<span class="${c.signed[k] ? 'sig-yes' : 'sig-no'}">${c.signed[k] ? '✓' : '○'} ${l}</span>`).join('')}</span>` : '<span class="muted">—</span>';
+// a scorecard's four signatures as small ✓ / ○ marks, in the order they sign (line manager, HOD, HR, employee)
+const sigMarks = c => c && c.signed ? `<span class="sc-tile-sig">${[['manager', 'Line manager'], ['hod', 'HOD'], ['hr', 'HR'], ['employee', 'Employee']].map(([k, l]) => `<span class="${c.signed[k] ? 'sig-yes' : 'sig-no'}">${c.signed[k] ? '✓' : '○'} ${l}</span>`).join('')}</span>` : '<span class="muted">—</span>';
 // where a scorecard is with its signatures: not needed (before November 2026) · waiting (employee or line manager still to sign) · ready (HR to sign) · done
-const hrStage = p => !p.comments || !p.comments.needed || !p.comments.signed ? 'none' : p.comments.signed.hr ? 'done' : p.comments.escalated ? 'escalated' : p.comments.signed.employee && p.comments.signed.manager ? 'ready' : 'waiting';
-// HR signs a scorecard whose employee does not agree with the rating: an alert first (HR may sign anyway, or follow it up first)
-const hrSignOk = (name, why) => !why ? Promise.resolve(true) : ask(`⚠ ${name} does not agree with the rating.\n\nTheir reasons: “${why}”\n\nYou can follow it up first and write HR's reply on the scorecard. Sign as HR anyway? The scorecard becomes final.`, { ok: 'Sign anyway', cancel: 'Not yet' });
+// (HR signs after the line manager and the HOD; the employee signs last, and a disagreement comes back to HR)
+const hrStage = p => !p.comments || !p.comments.needed || !p.comments.signed ? 'none' : p.comments.escalated ? 'escalated' : p.comments.signed.hr ? 'done' : p.comments.signed.manager && p.comments.signed.hod ? 'ready' : 'waiting';
 const signedLine = s => s ? `<span class="pill ok">✓ Signed</span><div class="muted">${esc(s.by || '')}${s.at ? ` · ${esc(when(s.at))}` : ''}</div>` : '<span class="pill warn">Not yet</span>';
 let cyBasisEdit = null;   // the KPI whose "target based on" HR is typing
 // why a scorecard is not final yet, in words (the same order the server checks)
@@ -3418,7 +3429,7 @@ async function cyclePage(tab, periodId, dept) {
   const filters = `<div class="card filters"><label class="field">Month<select id="cyP">${periods.map(p => `<option value="${p.id}"${p.id === period.id ? ' selected' : ''}>${esc(p.label)}${p.closed ? ' · closed' : ''}</option>`).join('')}</select></label>
     <label class="field">Department<select id="cyD"><option value="">All departments</option>${depts.map(d => `<option${d === dept ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label>
     <label class="field cy-q">Find a person<input id="cyQ" type="search" placeholder="Name or staff no." autocomplete="off"></label></div>`;
-  const commentsNote = r.needsComments ? `<div class="hint">From November 2026, in this order: <b>1.</b> the <b>source of target</b> of every KPI is uploaded — until then the scorecard can't be filled in; <b>2.</b> every figure is in; <b>3.</b> the line manager writes the comments <b>B, C and D</b> on the scorecard; <b>4.</b> the employee and the line manager sign it, then HR signs it on <a href="${href('sign')}">HR signatures</a>. Then it is <b>final</b>. The employee's own comment (A) is optional.</div>`
+  const commentsNote = r.needsComments ? `<div class="hint">From November 2026, in this order: <b>1.</b> the <b>source of target</b> of every KPI is uploaded — until then the scorecard can't be filled in; <b>2.</b> every figure is in; <b>3.</b> the employee writes their self-reflection <b>A</b>; <b>4.</b> the line manager writes <b>B and C</b> and submits them (their signature); <b>5.</b> the HOD (the line manager's own manager) writes <b>D</b> and submits it (their signature); <b>6.</b> HR signs on <a href="${href('sign')}">HR signatures</a>; <b>7.</b> the employee answers <b>E</b> and signs last. Then it is <b>final</b>.</div>`
     : `<div class="hint">${esc(period.label)} does not need review comments to be final (they start with November 2026). Any comments written still show here and on the scorecard.</div>`;
   let body;
   if (tab === 'fill') {
@@ -3430,10 +3441,10 @@ async function cyclePage(tab, periodId, dept) {
       ${srcKs.length ? statCard(null, `${srcIn} <small>of ${srcKs.length}</small>`, 'Sources of target', `${bar(srcIn, srcKs.length)}KPIs — needed before the scorecard is filled`, srcIn === srcKs.length) : ''}
       ${statCard(null, `${figs} <small>of ${exp}</small>`, 'Figures in', bar(figs, exp), figs === exp)}
       ${statCard(null, `${evN} <small>of ${evOf}</small>`, 'KPIs with evidence', bar(evN, evOf), evN === evOf)}
-      ${statCard(null, `${mgr} <small>of ${ppl.length}</small>`, 'Manager comments (B–D)', bar(mgr, ppl.length), mgr === ppl.length)}
-      ${statCard(null, `${self} <small>of ${ppl.length}</small>`, 'Employee comments (A)', 'optional', self === ppl.length)}
-      ${r.needsComments ? (() => { const sg = ppl.filter(p => p.comments.signed && p.comments.signed.employee && p.comments.signed.manager).length, hr = ppl.filter(p => hrStage(p) === 'done').length, ready = ppl.filter(p => hrStage(p) === 'ready').length;
-        return statCard(null, `${sg} <small>of ${ppl.length}</small>`, 'Signed by employee &amp; manager', bar(sg, ppl.length), sg === ppl.length)
+      ${statCard(null, `${self} <small>of ${ppl.length}</small>`, 'Self-reflection (A)', bar(self, ppl.length), self === ppl.length)}
+      ${statCard(null, `${mgr} <small>of ${ppl.length}</small>`, 'Line manager comments (B &amp; C)', bar(mgr, ppl.length), mgr === ppl.length)}
+      ${r.needsComments ? (() => { const sg = ppl.filter(p => p.comments.signed && p.comments.signed.manager && p.comments.signed.hod).length, hr = ppl.filter(p => p.comments.signed && p.comments.signed.hr).length, ready = ppl.filter(p => hrStage(p) === 'ready').length;
+        return statCard(null, `${sg} <small>of ${ppl.length}</small>`, 'Signed by line manager &amp; HOD', bar(sg, ppl.length), sg === ppl.length)
           + statCard({ href: href('sign') }, `${hr} <small>of ${ppl.length}</small>`, 'Signed by HR', `${bar(hr, ppl.length)}${ready ? `${ready} ready for HR · open HR signatures` : 'open HR signatures'}`, hr === ppl.length); })() : ''}
       ${statCard(null, `${fin} <small>of ${ppl.length}</small>`, 'Scorecards final', bar(fin, ppl.length), fin === ppl.length)}</div>
       <p class="muted">Click a person to see each figure, who entered it, where it came from and its evidence, and their comments. Figures are entered on each department's monthly figures page; comments are written on the person's scorecard.</p>
@@ -3441,34 +3452,35 @@ async function cyclePage(tab, periodId, dept) {
         <td>${p.kpisWithEvidence === role.kpis.length ? '<span class="pill ok">✓ All KPIs</span>' : `<span class="pill ${p.kpisWithEvidence ? 'warn' : 'ev-miss'}">${p.kpisWithEvidence} of ${role.kpis.length} KPIs</span>`}</td>
         <td>${p.comments.employee ? '<span class="pill ok">✓ Written</span>' : '<span class="muted">—</span>'}</td>
         <td>${p.comments.manager ? '<span class="pill ok">✓ Written</span>' : `<span class="pill ${r.needsComments ? 'warn' : 'plain'}">Not yet</span>`}</td>
+        <td>${p.comments.hod ? '<span class="pill ok">✓ Written</span>' : `<span class="pill ${r.needsComments ? 'warn' : 'plain'}">Not yet</span>`}</td>
         ${r.needsComments ? `<td>${sigMarks(p.comments)}</td>` : ''}
         <td>${p.rating ? `<span class="pill ok">✓ Final</span> ${ratingPill(p.rating)}` : `<span class="pill warn">Not final</span><div class="muted">${esc(notFinalWhy(p, role.roleWeight))}</div>`}</td>
         <td class="num"><b>${n1(p.earned)}</b> <span class="muted">/ ${p.rating ? 100 : n1(p.withData)}</span></td>`,
-        ['Figures', 'Evidence', 'A. Employee', 'B–D. Manager', ...(r.needsComments ? ['Signatures'] : []), 'Status', 'Score'],
+        ['Figures', 'Evidence', 'A. Employee', 'B &amp; C. Line manager', 'D. HOD', ...(r.needsComments ? ['Signatures'] : []), 'Status', 'Score'],
         role => `${srcLockRole(role, period)}<details class="cy-kpis"><summary>KPI by KPI — the figures, then the evidence for each KPI (${plural(role.kpis.length, 'KPI')})</summary>${cyKpis(role)}</details>`)}`;
   } else if (tab === 'sign') {
-    // HR signs last: ready = the employee and the line manager have signed; waiting = not yet; done = HR has signed (final)
+    // ready = the line manager and the HOD have signed; waiting = not yet; done = HR has signed (the employee signs last); escalated = the employee disagrees
     if (!['escalated', 'ready', 'waiting', 'done'].includes(hrTab)) hrTab = 'ready';
     const n = k => ppl.filter(p => hrStage(p) === k).length, shown = roles.map(x => ({ ...x, people: x.people.filter(p => hrStage(p) === hrTab) })).filter(x => x.people.length);
     const mayHr = can.hr() && !ME.preview && !period.closed;
     const score = p => `<td class="num"><b>${n1(p.earned)}</b> <span class="muted">/ ${p.rating || p.figures === p.expected ? 100 : n1(p.withData)}</span></td>`;
     const tabBtn = (k, label, cls) => `<button type="button" class="link ftab" role="tab" data-hrtab="${k}" aria-selected="${hrTab === k}">${label} <span class="n ${cls}">${n(k)}</span></button>`;
     const views = {
-      escalated: ['The employee signed but ticked <b>I disagree</b> with the rating. HR follows each one up (talks to them and the line manager, checks the figures and evidence), then writes HR\'s reply on the scorecard: either the rating stands, and HR signs, or it goes back to the line manager to change. HR can also sign it as it is, after confirming an alert.',
+      escalated: ['The employee signed last but ticked <b>I disagree</b> with the rating. HR follows each one up (talks to them, the line manager and the HOD, checks the figures and evidence), then writes HR\'s reply on the scorecard: either the rating stands, and the scorecard is final, or it goes back to the line manager to change (every signature is taken back).',
         (role, p) => `${score(p)}<td class="cy-reason">“${esc((p.notes && p.notes.emp_view_text) || '')}”<div class="muted">signed ${p.signs && p.signs.employee ? esc(when(p.signs.employee.at)) : ''}</div></td><td>${p.notes && p.notes.appeal_by ? esc(p.notes.appeal_by) : '—'}</td>
-          <td class="num"><a class="btn small" href="#card/${period.id}/${role.id}/${p.id}">Follow up →</a>${mayHr ? ` <button type="button" class="ghost small" data-hrsign="${p.id}" data-name="${esc(p.name)}" data-why="${esc((p.notes && p.notes.emp_view_text) || '-')}">Sign anyway</button>` : ''}</td>`,
+          <td class="num"><a class="btn small" href="#card/${period.id}/${role.id}/${p.id}">Follow up →</a></td>`,
         ['Score', 'Their reasons', 'May appeal until', ''], 'Nobody has disagreed with their rating.'],
-      ready: [`Scorecards the employee and the line manager have both signed. Click a person to read their figures and comments, or <b>View scorecard</b> for the whole scorecard, then click <b>Sign as HR</b>. Once HR signs, the scorecard is final.`,
-        (role, p) => `${score(p)}<td>${signedLine(p.signs && p.signs.employee)}${p.notes && p.notes.emp_view === 'disagree' && p.notes.hr_reply ? `<div><span class="pill warn" title="${esc(p.notes.hr_reply)}">Disagreed — HR replied: the rating stands</span></div>` : ''}</td><td>${signedLine(p.signs && p.signs.manager)}</td>
+      ready: [`Scorecards the line manager (B and C) and the HOD (D) have both signed. Click a person to read their figures and comments, or <b>View scorecard</b> for the whole scorecard, then click <b>Sign as HR</b>. Then the employee answers E and signs last, and the scorecard is final.`,
+        (role, p) => `${score(p)}<td>${signedLine(p.signs && p.signs.manager)}</td><td>${signedLine(p.signs && p.signs.hod)}</td>
           <td class="num">${mayHr ? `<button type="button" class="small" data-hrsign="${p.id}" data-name="${esc(p.name)}">✍ Sign as HR</button>` : `<span class="muted">${period.closed ? 'Month closed' : 'HR signs'}</span>`}</td>`,
-        ['Score', 'Employee', 'Line manager', ''], `No scorecard is waiting for HR's signature${n('waiting') ? ` — ${plural(n('waiting'), 'scorecard')} ${n('waiting') === 1 ? 'is' : 'are'} not ready yet: see <b>Not ready yet</b> for what each is waiting for` : ''}.`],
-      waiting: ['Not ready for HR yet: figures still missing, comments B, C and D not written, or the employee or line manager has not signed. The last column says what is still to happen.',
+        ['Score', 'Line manager', 'HOD', ''], `No scorecard is waiting for HR's signature${n('waiting') ? ` — ${plural(n('waiting'), 'scorecard')} ${n('waiting') === 1 ? 'is' : 'are'} not ready yet: see <b>Not ready yet</b> for what each is waiting for` : ''}.`],
+      waiting: ['Not ready for HR yet: figures still missing, the self-reflection (A) not written, or the line manager (B and C) or the HOD (D) has not signed. The last column says what is still to happen.',
         (role, p) => `${score(p)}<td>${sigMarks(p.comments)}</td><td class="muted">${esc(notFinalWhy(p, role.roleWeight))}</td>`,
-        ['Score', 'Signatures', 'Still to happen'], 'Nothing is waiting for the employee or the line manager.'],
-      done: ['Scorecards HR has signed: they are final. Until the month is closed, HR can take a signature back (for example to let the line manager change a comment).',
-        (role, p) => `${score(p)}<td>${p.rating ? ratingPill(p.rating) : '<span class="muted">—</span>'}</td><td>${signedLine(p.signs && p.signs.hr)}</td>
-          <td class="num">${mayHr ? `<button type="button" class="ghost small" data-hrunsign="${p.id}" data-name="${esc(p.name)}">Take back</button>` : ''}</td>`,
-        ['Score', 'Rating', 'HR signature', ''], 'HR has not signed any scorecard yet this month.']
+        ['Score', 'Signatures', 'Still to happen'], 'Nothing is waiting for the employee, the line manager or the HOD.'],
+      done: ['Scorecards HR has signed. The employee then answers E and signs last; once they have, the scorecard is final. Until the employee signs, HR can take its signature back (for example to let the HOD change D).',
+        (role, p) => `${score(p)}<td>${p.rating ? ratingPill(p.rating) : '<span class="muted">—</span>'}</td><td>${signedLine(p.signs && p.signs.hr)}</td><td>${signedLine(p.signs && p.signs.employee)}</td>
+          <td class="num">${mayHr && !(p.signs && p.signs.employee) ? `<button type="button" class="ghost small" data-hrunsign="${p.id}" data-name="${esc(p.name)}">Take back</button>` : ''}</td>`,
+        ['Score', 'Rating', 'HR signature', 'Employee (last)', ''], 'HR has not signed any scorecard yet this month.']
     };
     const [note, cells, heads, none] = views[hrTab];
     body = !r.needsComments ? `<div class="card muted">${esc(period.label)} does not need signatures: they start with November 2026. See <a href="${href('post')}">4. Final scorecards</a>.</div>`
@@ -3484,7 +3496,7 @@ async function cyclePage(tab, periodId, dept) {
     const fin = roles.map(x => ({ ...x, people: x.people.filter(p => p.rating) })).filter(x => x.people.length), n = fin.reduce((a, x) => a + x.people.length, 0);
     const finDepts = [...new Set(fin.map(x => x.dept))];
     const zip = d => `<a class="btn ghost small" href="/api/reports/cards?period=${period.id}&dept=${encodeURIComponent(d)}&final=1" title="Every final scorecard in ${esc(d)} with its evidence, in one zip file">${ICON.download}Scorecards + evidence (zip)</a>`;
-    body = !n ? `<div class="card muted">No scorecard is final yet for ${esc(period.label)}${dept ? ` in ${esc(dept)}` : ''}. ${r.needsComments ? `A scorecard is final once every figure is in, the line manager has written comments B, C and D, and the employee, the line manager and HR have signed it (<a href="${href('sign')}">HR signatures</a>).` : 'A scorecard is final once every figure is in and the role\'s weights add up to 100%.'} See <a href="${href('fill')}">2. Scorecard filling</a>.</div>`
+    body = !n ? `<div class="card muted">No scorecard is final yet for ${esc(period.label)}${dept ? ` in ${esc(dept)}` : ''}. ${r.needsComments ? `A scorecard is final once every figure is in, A to D are written and the line manager, the HOD, HR and the employee have signed it, in that order (<a href="${href('sign')}">HR signatures</a>).` : 'A scorecard is final once every figure is in and the role\'s weights add up to 100%.'} See <a href="${href('fill')}">2. Scorecard filling</a>.</div>`
       : `<div class="metrics small">${statCard(null, n, 'Final scorecards', `of ${plural(ppl.length, 'person', 'people')}`, n === ppl.length)}
           ${(() => { const e = fin.reduce((a, x) => a + x.people.reduce((b, p) => b + p.evidence.length, 0), 0); return statCard(null, e, 'Evidence files', 'attached to these scorecards', e > 0); })()}</div>
         <div class="row cy-zips">${finDepts.map(zip).join('')}</div>
@@ -3500,11 +3512,11 @@ async function cyclePage(tab, periodId, dept) {
   // HR signatures: switch list, sign, take a signature back (the page redraws where it was)
   const again = () => { const y = window.scrollY; return route().then(() => window.scrollTo(0, y)); };
   document.querySelectorAll('[data-hrtab]').forEach(b => b.onclick = () => { hrTab = b.dataset.hrtab; again(); });
-  document.querySelectorAll('[data-hrsign]').forEach(b => b.onclick = async () => { if (!await hrSignOk(b.dataset.name, b.dataset.why)) return; b.disabled = true;
-    try { await api(`/api/signs/${period.id}/${b.dataset.hrsign}`, { method: 'POST', body: { part: 'hr' } }); toast(`Signed as HR — ${b.dataset.name}'s scorecard is final`); await again(); }
+  document.querySelectorAll('[data-hrsign]').forEach(b => b.onclick = async () => { b.disabled = true;
+    try { await api(`/api/signs/${period.id}/${b.dataset.hrsign}`, { method: 'POST', body: { part: 'hr' } }); toast(`Signed as HR — ${b.dataset.name} answers E and signs last`); await again(); }
     catch (err) { b.disabled = false; toast(err.message, true); } });
   document.querySelectorAll('[data-hrunsign]').forEach(b => b.onclick = async () => {
-    if (!await ask(`Take back HR's signature on ${b.dataset.name}'s scorecard?\n\nIt stops being final until HR signs it again.`, { ok: 'Take back the signature', cancel: 'Keep it signed' })) return;
+    if (!await ask(`Take back HR's signature on ${b.dataset.name}'s scorecard?\n\nThe employee can't sign until HR signs it again.`, { ok: 'Take back the signature', cancel: 'Keep it signed' })) return;
     b.disabled = true;
     try { await api(`/api/signs/${period.id}/${b.dataset.hrunsign}/hr`, { method: 'DELETE' }); toast('HR signature taken back'); await again(); }
     catch (err) { b.disabled = false; toast(err.message, true); } });
@@ -3762,7 +3774,7 @@ function cyDetail(role, p) {
   return `<div class="wrap"><table class="cy-figs"><tr><th>KPI</th><th>Measure</th><th class="num">Figure</th><th>Entered by</th><th>Where it came from</th><th>Evidence</th></tr>${kpiRows}</table></div>
     <div class="cy-notes">${box('A. Employee self-reflection &amp; achievements', c.self_text, c.self_by, c.self_at)}
       ${box('B. Manager appraisal summary &amp; strengths', c.strengths)}${box('C. Areas for improvement &amp; action plan', c.improve)}
-      ${box('D. Manager final recommendation', c.rec ? `${RECS_WORDS[c.rec] || c.rec}${c.rec_why ? ` — ${c.rec_why}` : ''}` : '', c.mgr_by, c.mgr_at)}
+      ${box('D. HOD final recommendation', c.rec ? `${RECS_WORDS[c.rec] || c.rec}${c.rec_why ? ` — ${c.rec_why}` : ''}` : '', c.hod_by, c.hod_at)}
       ${box('E. Employee response to the rating', c.emp_view ? `${c.emp_view === 'agree' ? 'Agrees with the rating' : `Disagrees${c.appeal_by ? ` (may appeal by ${c.appeal_by})` : ''}`}${c.emp_view_text ? ` — ${c.emp_view_text}` : ''}` : '', c.emp_view ? p.name : '', c.emp_view_at)}
       ${c.hr_reply ? box("HR's follow-up", `${c.hr_outcome === 'back' ? 'Sent back to the line manager to change' : 'The rating stands'} — ${c.hr_reply}`, c.hr_reply_by, c.hr_reply_at) : ''}</div>`;
 }
@@ -3892,9 +3904,10 @@ function monthTotals(r) {
     return { people: ppl.length, figures: ppl.reduce((a, p) => a + p.figures, 0), expected: ppl.reduce((a, p) => a + p.expected, 0),
       evidence: roles.reduce((a, x) => a + x.people.reduce((b, p) => b + p.kpisWithEvidence, 0), 0), evidenceOf: roles.reduce((a, x) => a + x.people.length * x.kpis.length, 0),
       self: ppl.filter(p => p.comments.employee).length, manager: ppl.filter(p => p.comments.manager).length, final: ppl.filter(p => p.rating).length,
-      // signatures: the line manager signed; the employee and the line manager both signed; HR ready to sign; HR signed
-      mgrSigned: ppl.filter(p => p.comments.signed && p.comments.signed.manager).length,
-      signedEM: ppl.filter(p => p.comments.signed && p.comments.signed.employee && p.comments.signed.manager).length, hrReady: ppl.filter(p => hrStage(p) === 'ready').length, hrDone: ppl.filter(p => hrStage(p) === 'done').length,
+      // signatures, in order: line manager, HOD, HR, employee; signedEM = all four in (the employee signs last); HR ready to sign; HR signed
+      mgrSigned: ppl.filter(p => p.comments.signed && p.comments.signed.manager).length, hodSigned: ppl.filter(p => p.comments.signed && p.comments.signed.hod).length,
+      empSigned: ppl.filter(p => p.comments.signed && p.comments.signed.employee).length, escalated: ppl.filter(p => p.comments.escalated).length,
+      signedEM: ppl.filter(p => p.comments.signed && ['manager', 'hod', 'hr', 'employee'].every(k => p.comments.signed[k])).length, hrReady: ppl.filter(p => hrStage(p) === 'ready').length, hrDone: ppl.filter(p => p.comments.signed && p.comments.signed.hr).length,
       // sources of target: KPIs of roles with people that need one this month, and how many have it
       tdocsOf: roles.reduce((a, x) => a + x.kpis.filter(k => k.tdoc && k.tdoc.needed).length, 0), tdocs: roles.reduce((a, x) => a + x.kpis.filter(k => k.tdoc && k.tdoc.needed && k.tdoc.ok).length, 0) }; };
   const depts = [...new Set(r.roles.map(x => x.dept))].sort().map(name => ({ name, ...add(r.roles.filter(x => x.dept === name)) }));
@@ -3921,15 +3934,17 @@ function monthTracker(period, r, s, compact = false) {
       line: t.tdocsOf ? `${t.tdocs} of ${t.tdocsOf} KPIs have their source of target · figures stay locked until it is attached` : `Not needed for ${esc(period.label)}`, href: `#figures/${P}`, go: 'Monthly figures' },
     { title: 'Line managers enter figures and attach evidence', who: 'Line managers', done: t.expected > 0 && t.figures === t.expected && t.evidence === t.evidenceOf,
       line: `${t.figures} of ${t.expected} figures · ${t.evidence} of ${t.evidenceOf} KPIs with evidence`, href: `#figures/${P}`, go: 'Monthly figures' },
-    { title: 'Employees write their self-reflection (A)', who: 'Employees', optional: true,
-      line: `${t.self} of ${t.people} written · optional`, href: `#cycle/fill/${P}`, go: 'Scorecard filling' },
-    // the signing order: the line manager writes B–D and signs, then the employee reads them and signs, then HR signs last
-    { title: 'Line managers write comments B, C, D and sign', who: 'Line managers', skip: !needs, done: needs && t.people > 0 && t.mgrSigned === t.people,
-      line: needs ? `${t.manager} of ${t.people} written · ${t.mgrSigned} signed by the line manager` : `Not needed for ${esc(period.label)} (from November 2026)`, href: `#todo/comments/${P}`, go: 'Comments missing' },
-    { title: 'Employees read the comments and sign', who: 'Employees', skip: !needs, done: needs && t.people > 0 && t.signedEM === t.people,
-      line: needs ? `${t.signedEM} of ${t.people} signed by the employee · they sign after their line manager` : `Not needed for ${esc(period.label)} (from November 2026)`, href: `#cycle/sign/${P}`, go: 'Who has signed' },
-    { title: 'HR signs last', who: 'HR', skip: !needs, done: needs && t.people > 0 && t.hrDone === t.people,
+    { title: 'Employees write their self-reflection (A)', who: 'Employees', skip: !needs, done: needs && t.people > 0 && t.self === t.people,
+      line: needs ? `${t.self} of ${t.people} written · needed before the line manager writes B and C` : `${t.self} of ${t.people} written · optional for ${esc(period.label)}`, href: `#cycle/fill/${P}`, go: 'Scorecard filling' },
+    // HR's signing order: line manager (B, C) → HOD (D) → HR → the employee (E) last
+    { title: 'Line managers write comments B and C and submit them', who: 'Line managers', skip: !needs, done: needs && t.people > 0 && t.mgrSigned === t.people,
+      line: needs ? `${t.manager} of ${t.people} written · ${t.mgrSigned} submitted (signed) by the line manager` : `Not needed for ${esc(period.label)} (from November 2026)`, href: `#todo/comments/${P}`, go: 'Comments missing' },
+    { title: 'HODs write D (recommendation) and submit it', who: 'HODs', skip: !needs, done: needs && t.people > 0 && t.hodSigned === t.people,
+      line: needs ? `${t.hodSigned} of ${t.people} submitted (signed) by the HOD · the line manager's own manager` : `Not needed for ${esc(period.label)} (from November 2026)`, href: `#cycle/fill/${P}`, go: 'Scorecard filling' },
+    { title: 'HR signs', who: 'HR', skip: !needs, done: needs && t.people > 0 && t.hrDone === t.people,
       line: needs ? `${t.hrDone} of ${t.people} signed by HR${t.hrReady ? ` · <b>${t.hrReady} ready for HR</b>` : ''}` : `Not needed for ${esc(period.label)} (from November 2026)`, href: `#cycle/sign/${P}`, go: 'HR signatures' },
+    { title: 'Employees answer E and sign last', who: 'Employees', skip: !needs, done: needs && t.people > 0 && t.empSigned === t.people,
+      line: needs ? `${t.empSigned} of ${t.people} signed by the employee · they sign after HR${t.escalated ? ` · <b>${t.escalated} disagree — HR follows up</b>` : ''}` : `Not needed for ${esc(period.label)} (from November 2026)`, href: `#cycle/sign/${P}`, go: 'Who has signed' },
     { title: 'Scorecards become final', who: 'System', done: t.people > 0 && t.final === t.people,
       line: `${t.final} of ${t.people} final`, href: `#cycle/post/${P}`, go: 'Final scorecards' },
     { title: 'HR closes the month', who: 'HR', done: !!period.closed,
@@ -4006,27 +4021,27 @@ const cell = (n, of) => `${n} of ${of}${bar(n, of)}`;
 const deptNext = (d, P, needs) => {
   const fig = `#manager/${encodeURIComponent(d.name)}/figures/${P}`, fill = `#cycle/fill/${P}/${encodeURIComponent(d.name)}`;
   return d.tdocs < d.tdocsOf ? ['Upload sources of target', fig] : d.figures < d.expected ? ['Fill in figures', fig] : d.evidence < d.evidenceOf ? ['Attach evidence', fig]
-    : needs && d.manager < d.people ? ['Comments B–D missing', fill] : d.final < d.people ? ['See what is missing', fill] : ['✓ Done — see scorecards', `#cycle/post/${P}/${encodeURIComponent(d.name)}`];
+    : needs && d.manager < d.people ? ['Comments B & C missing', fill] : d.final < d.people ? ['See what is missing', fill] : ['✓ Done — see scorecards', `#cycle/post/${P}/${encodeURIComponent(d.name)}`];
 };
 const deptMonthRow = (d, P, needs) => { const [word, href] = deptNext(d, P, needs), done = word.startsWith('✓');
   const left = done ? '' : word === 'Upload sources of target' ? plural(d.tdocsOf - d.tdocs, 'KPI') + ' without one' : word === 'Fill in figures' ? plural(d.expected - d.figures, 'figure') + ' missing'
-    : word === 'Attach evidence' ? plural(d.evidenceOf - d.evidence, 'KPI') + ' without evidence' : word === 'Comments B–D missing' ? plural(d.people - d.manager, 'scorecard') + ' without them' : plural(d.people - d.final, 'scorecard') + ' not final';
+    : word === 'Attach evidence' ? plural(d.evidenceOf - d.evidence, 'KPI') + ' without evidence' : word === 'Comments B & C missing' ? plural(d.people - d.manager, 'scorecard') + ' without them' : plural(d.people - d.final, 'scorecard') + ' not final';
   return `<tr><td><b>${esc(d.name)}</b><div class="muted">${plural(d.people, 'person', 'people')}</div></td>
   <td>${done ? '<span class="pill ok">✓ Every scorecard final</span>' : `<b>${word.replace(' missing', '')}</b><div class="muted">${left}</div>`}</td>
   <td class="num"><a class="btn small${done ? ' ghost' : ''}" href="${href}">${done ? 'See scorecards' : 'Go'} →</a></td></tr>`; };
 const deptMonthHead = '<tr><th>Department</th><th>Where it is now</th><th></th></tr>';
-// Monthly figures: each department's work for the month in order — sources of target → figures → evidence → the line manager's comments (B–D) — and where to do the next bit
+// Monthly figures: each department's work for the month in order — sources of target → figures → evidence → the comments (A to D) — and where to do the next bit
 const deptFigRow = (d, P, needs) => {
   const figLeft = (d.tdocsOf - d.tdocs) + (d.expected - d.figures) + (d.evidenceOf - d.evidence), comLeft = needs ? d.people - d.manager : 0;
   const now = d.tdocs < d.tdocsOf ? `Next: upload the source of target for ${plural(d.tdocsOf - d.tdocs, 'KPI')}` : d.figures < d.expected ? `Next: ${plural(d.expected - d.figures, 'figure')} to fill in`
-    : d.evidence < d.evidenceOf ? `Next: evidence for ${plural(d.evidenceOf - d.evidence, 'KPI')}` : comLeft ? `Next: comments B–D for ${plural(comLeft, 'person', 'people')}` : '✓ All done for the month';
+    : d.evidence < d.evidenceOf ? `Next: evidence for ${plural(d.evidenceOf - d.evidence, 'KPI')}` : comLeft ? `Next: comments A to D for ${plural(comLeft, 'person', 'people')}` : '✓ All done for the month';
   // comments are written on each person's scorecard, so once the figure work is done the card opens Scorecard filling
   const href = !figLeft && comLeft ? `#cycle/fill/${P}/${encodeURIComponent(d.name)}` : `#manager/${encodeURIComponent(d.name)}/figures/${P}`;
   return `<a class="fig-dept${figLeft || comLeft ? '' : ' done'}" href="${href}">
     <div class="fd-name"><b>${esc(d.name)}</b><span class="muted">${plural(d.people, 'person', 'people')}</span></div>
     <div class="fd-steps">${d.tdocsOf ? `<span><i>1</i> Sources of target <b>${d.tdocs} of ${d.tdocsOf}</b>${bar(d.tdocs, d.tdocsOf)}</span>` : ''}
       <span><i>2</i> Figures <b>${d.figures} of ${d.expected}</b>${bar(d.figures, d.expected)}</span><span><i>3</i> Evidence <b>${d.evidence} of ${d.evidenceOf}</b>${bar(d.evidence, d.evidenceOf)}</span>
-      ${needs ? `<span title="Comments B, C and D by the line manager, on each person's scorecard. The employee's own comment (A) is optional."><i>4</i> Comments B–D <b>${d.manager} of ${d.people}</b>${bar(d.manager, d.people)}<small class="muted fd-sub">A (employee, optional): ${d.self} of ${d.people}</small></span>` : ''}</div>
+      ${needs ? `<span title="On each person's scorecard: A by the employee, B and C by the line manager, D by the HOD."><i>4</i> Comments B &amp; C <b>${d.manager} of ${d.people}</b>${bar(d.manager, d.people)}<small class="muted fd-sub">A (employee): ${d.self} of ${d.people} · D (HOD): ${d.hodSigned || 0} of ${d.people}</small></span>` : ''}</div>
     <div class="fd-next"><span class="${figLeft || comLeft ? 'pill warn' : 'pill ok'}">${now}</span><span class="btn small">Open →</span></div></a>`;
 };
 
@@ -4047,7 +4062,7 @@ async function thisMonthPage(periodId) {
 // Monthly figures: each department's figures page for the month (the same page its line managers use)
 async function figuresPage(periodId) {
   const periods = await api('/api/periods'), period = periods.find(p => p.id === periodId) || periods[0];
-  const head = pageHead('Monthly figures', 'Each department\'s work for the month, in order: sources of target, figures, evidence, then the line manager\'s comments (B–D) on each scorecard. Open a department to do the next step — the same page its line managers use.');
+  const head = pageHead('Monthly figures', 'Each department\'s work for the month, in order: sources of target, figures, evidence, then the comments on each scorecard (A by the employee, B and C by the line manager, D by the HOD). Open a department to do the next step — the same page its line managers use.');
   if (!period) { $('#view').innerHTML = `${head}<div class="card">No month has been added yet. ${can.hr() ? 'Add one on <a href="#thismonth">This month</a>.' : ''}</div>`; return; }
   const r = await api(`/api/cycle/month/${period.id}`), t = monthTotals(r);
   $('#view').innerHTML = `${head}<div class="card filters">${monthSelect('fgP', periods, period.id)}</div>${closedNote(period)}
@@ -4055,11 +4070,12 @@ async function figuresPage(periodId) {
   $('#fgP').onchange = e => { location.hash = `figures/${e.target.value}`; };
 }
 
-// ---------- the review comments on a scorecard: A by the employee, B–D by their line manager only ----------
+// ---------- the review comments on a scorecard: A by the employee, B and C by their line manager, D by the HOD, E by the employee last ----------
 async function cardNotes(el, s, p) {
-  const { comments: c0, may: may0, mayAs, hr: hrSigns, sourcesMissing: gap = [] } = await api(`/api/comments/${s.period.id}/${p.id}`), c = c0 || {};
+  const { comments: c0, may: may0, mayAs, hr: hrSigns, hodName, sourcesMissing: gap = [] } = await api(`/api/comments/${s.period.id}/${p.id}`), c = c0 || {};
   const may = ME.preview && mayAs ? mayAs : may0; // a preview shows the previewed person's forms (greyed out, not saved)
-  // A: only the person themselves; B–D: only their line manager (the server decides, and checks again on saving)
+  // HR's order (16 Dec 2026): A by the employee → B and C by the line manager (submitting them is their signature) → D by the HOD,
+  // the line manager's own manager (submitting D is their signature) → HR signs → E by the employee, who signs last. The server checks each step.
   const open = !s.period.closed && !ME.preview;
   // the source of target comes first: until every KPI's is uploaded, the scorecard is not filled in (the server refuses too)
   // and the role's KPIs must follow HR's JD template (3 to 5, adding up to 100%): a role that breaks it is locked (the server refuses too)
@@ -4067,7 +4083,9 @@ async function cardNotes(el, s, p) {
   const shut = open && (gap.length > 0 || !!ruleLock);
   // previewing someone (HR / admin): their forms are shown as they would see them, greyed out — nothing can be saved in a preview
   const pv = !!ME.preview && !s.period.closed;
-  const canSelf = (open || pv) && !gap.length && !ruleLock && may.self, canMgr = (open || pv) && !gap.length && !ruleLock && may.manager;
+  const ok = (open || pv) && !gap.length && !ruleLock;
+  const canSelf = ok && may.self, canMgr = ok && may.manager, canHod = ok && may.hod;
+  const first = esc(p.name.split(' ')[0]), hodWho = hodName ? `the HOD (${esc(hodName)})` : 'the HOD';
   const pvNote = who => pv ? `<div class="hint pv-note">👁 <b>Preview:</b> this is the form ${esc(who)} fills in. It is greyed out because nothing can be saved while you preview — signed in as ${esc(who)}, they type here and click Save.</div>` : '';
   const lockBox = shut && ruleLock ? `<div class="sc-lock noprint" id="scLock"><b>🔒 This scorecard is locked — the role's JD has to be corrected first</b>
       <div>The role's JD ${esc(ruleLock.replace(/^it /, ''))}. HR's JD template asks for 3 to 5 KPIs, adding up to 100%.</div>
@@ -4075,63 +4093,83 @@ async function cardNotes(el, s, p) {
       ${personal() ? '<div class="muted">HR uploads the corrected JD.</div>' : `<a class="btn small" href="#role/${s.role.id}">Upload the corrected JD →</a>`}</div>`
     : shut ? `<div class="sc-lock noprint" id="scLock"><b>🔒 Upload the source of target first</b>
       <div>This scorecard can't be filled in yet. The source of target is not uploaded for: ${gap.map(k => `<span class="pill bad">KPI ${k.no} · ${esc(k.name)}</span>`).join(' ')}</div>
-      <div class="muted">The source of target is the SOP, SLA, policy or target sheet each KPI's target comes from. Once it is uploaded, the figures and the comments (${may.manager ? 'B, C and D' : may.self ? 'A' : 'A by the employee, B–D by the line manager'}) open.</div>
+      <div class="muted">The source of target is the SOP, SLA, policy or target sheet each KPI's target comes from. Once it is uploaded, the figures and the comments open.</div>
       ${ME.role === 'employee' ? '<div class="muted">Your line manager or HR gives it.</div>' : `<a class="btn small" href="${srcHref(s.role.dept, s.period.id)}">Give the source of target →</a>`}</div>` : '';
   const need = p.comments && p.comments.needed;
-  const show = (title, v, by, at) => `<div class="sc-box"><b>${title}</b>${v ? `<div class="sc-text">${esc(v)}</div>${by ? `<div class="muted">— ${esc(by)}${at ? `, ${esc(when(at))}` : ''}</div>` : ''}` : '<div class="muted noprint">Not written yet.</div><div class="lines"></div>'}</div>`;
+  const byLine = (by, at) => by ? `<div class="muted">— ${esc(by)}${at ? `, ${esc(when(at))}` : ''}</div>` : '';
+  const show = (title, v, by, at) => `<div class="sc-box"><b>${title}</b>${v ? `<div class="sc-text">${esc(v)}</div>${byLine(by, at)}` : '<div class="muted noprint">Not written yet.</div><div class="lines"></div>'}</div>`;
   const recLine = Object.entries(RECS_WORDS).map(([k, v]) => `${k === c.rec ? '☒' : '☐'} ${esc(v)}`).join('&nbsp;&nbsp; ');
   // the printed (and read-only) version
-  const showA = show('A. Employee self-reflection &amp; achievements', c.self_text, c.self_by, c.self_at);
-  const showBD = `${show('B. Manager appraisal summary &amp; strengths', c.strengths)}${show('C. Areas for performance improvement &amp; action plan', c.improve)}
-    <div class="sc-box"><b>D. Manager final recommendation</b><div>${recLine}</div>${c.rec_why ? `<div class="sc-text"><span class="muted">Justification:</span> ${esc(c.rec_why)}</div>` : '<div class="lines" style="height:36px"></div>'}
-      ${c.mgr_by ? `<div class="muted">B–D written by ${esc(c.mgr_by)}${c.mgr_at ? `, ${esc(when(c.mgr_at))}` : ''}</div>` : ''}</div>`;
+  const T = { A: 'A. Employee self-reflection &amp; achievements', B: 'B. Manager appraisal summary &amp; strengths', C: 'C. Areas for performance improvement &amp; action plan', D: 'D. HOD final recommendation' };
+  const showA = show(T.A, c.self_text, c.self_by, c.self_at);
+  const showBC = `${show(T.B, c.strengths)}${show(T.C, c.improve, c.mgr_by, c.mgr_at)}`;
+  const showD = `<div class="sc-box"><b>${T.D}</b><div>${recLine}</div>${c.rec_why ? `<div class="sc-text"><span class="muted">Justification:</span> ${esc(c.rec_why)}</div>${byLine(c.hod_by, c.hod_at)}` : '<div class="lines" style="height:36px"></div>'}</div>`;
   const vTick = k => c.emp_view === k ? '☒' : '☐', appealWords = `appeal within 5 working days${c.appeal_by ? `, by ${esc(c.appeal_by)}` : ''}`;
   const hrReply = c.hr_reply ? `<div class="sc-text sc-hrr"><b>HR's follow-up:</b> ${c.hr_outcome === 'back' ? 'Sent back to the line manager to change' : 'The rating stands'} — ${esc(c.hr_reply)}<div class="muted">— ${esc(c.hr_reply_by || 'HR')}${c.hr_reply_at ? `, ${esc(when(c.hr_reply_at))}` : ''}</div></div>` : '';
   const showE = `<div class="sc-box"><b>E. Employee response to the rating</b><div>${vTick('agree')} I agree with the rating&nbsp;&nbsp;&nbsp; ${vTick('disagree')} I disagree (give reasons below; ${appealWords})</div>
-    ${c.emp_view_text ? `<div class="sc-text"><span class="muted">Comments:</span> ${esc(c.emp_view_text)}</div>` : c.emp_view ? '' : '<div class="muted noprint">Not answered yet — the employee answers E when they sign, after the line manager has signed.</div><div class="lines" style="height:36px"></div>'}${hrReply}</div>`;
+    ${c.emp_view_text ? `<div class="sc-text"><span class="muted">Comments:</span> ${esc(c.emp_view_text)}</div>` : c.emp_view ? '' : '<div class="muted noprint">Not answered yet — the employee answers E last, after the line manager, the HOD and HR have signed.</div><div class="lines" style="height:36px"></div>'}${hrReply}</div>`;
   const ta = (name, label, hint, v) => `<label class="sc-field"><b>${label}</b><span class="muted">${hint}</span><textarea name="${name}" rows="4" maxlength="4000">${esc(v || '')}</textarea></label>`;
-  const printed = showA + showBD + showE;
+  const printed = showA + showBC + showD + showE;
   // escalated to HR: the employee signed with "I disagree" and HR has not replied since (lib/review.js)
   const escNow = !!c.emp_signed_at && c.emp_view === 'disagree' && !(c.hr_reply_at && c.hr_reply_at > c.emp_signed_at);
   const escForm = hrSigns && open && !pv && escNow ? `<form class="sc-form sc-esc noprint" id="scEsc"><div class="sc-form-h">⚠ Escalated to HR — ${esc(p.name)} does not agree with the rating</div>
-      <div class="sc-text"><span class="muted">Their reasons:</span> ${esc(c.emp_view_text || '')}</div>${c.appeal_by ? `<div class="muted">They may appeal until ${esc(c.appeal_by)} (5 working days after the line manager signed).</div>` : ''}
-      <p class="muted">Follow it up (talk to ${esc(p.name.split(' ')[0])} and the line manager, check the figures and the evidence), then write what you found and pick the outcome. You can also sign it as it is (HR line at the bottom) — you are asked to confirm first.</p>
-      ${ta('reply', "HR's reply", `What you found when you followed it up, and what was agreed. ${esc(p.name.split(' ')[0])} and the line manager read it on the scorecard and by email.`, '')}
-      <fieldset class="sc-rec"><legend><b>Outcome</b></legend><label><input type="radio" name="outcome" value="stands"> The rating stands — then HR signs and the scorecard is final</label>
-        <label><input type="radio" name="outcome" value="back"> Send it back to the line manager to change — their signature and ${esc(p.name.split(' ')[0])}'s are taken back; the line manager changes B–D (or the figures) and signs again, then ${esc(p.name.split(' ')[0])} answers E again</label></fieldset>
+      <div class="sc-text"><span class="muted">Their reasons:</span> ${esc(c.emp_view_text || '')}</div>${c.appeal_by ? `<div class="muted">They may appeal until ${esc(c.appeal_by)} (5 working days after HR signed).</div>` : ''}
+      <p class="muted">Follow it up (talk to ${first}, the line manager and the HOD, check the figures and the evidence), then write what you found and pick the outcome. The scorecard is final only once HR has replied.</p>
+      ${ta('reply', "HR's reply", `What you found when you followed it up, and what was agreed. ${first} and the line manager read it on the scorecard and by email.`, '')}
+      <fieldset class="sc-rec"><legend><b>Outcome</b></legend><label><input type="radio" name="outcome" value="stands"> The rating stands — the scorecard is final</label>
+        <label><input type="radio" name="outcome" value="back"> Send it back to the line manager to change — every signature is taken back; the line manager changes B and C (or the figures) and signs again, then the HOD, HR, and ${first} answers E again</label></fieldset>
       <div class="row"><button class="accent">Save HR's reply</button></div></form>` : '';
-  // signatures, in order: the line manager right after writing B–D, then the employee (having read them), HR last (on the HR line at the bottom)
+  // signatures, in order: the line manager (with B and C), the HOD (with D), HR, then the employee (with E)
+  const SG = { manager: 'mgr', hod: 'hod', hr: 'hr', employee: 'emp' }, ORD = Object.keys(SG), WHO = { manager: 'The line manager', hod: 'The HOD', hr: 'HR', employee: first };
+  const signedAt = k => c[`${SG[k]}_signed_at`];
   const stamp = (by, at) => `<span class="sig-stamp">✓ Signed by <b>${esc(by)}</b>, ${esc(when(at))}</span>`;
   const canSignNow = !gap.length && !ruleLock && p.complete; // every figure in (and every source of target): then a scorecard can be signed
-  const signHint = canSignNow ? '' : '<span class="muted">You can sign once all of this month\'s figures are in.</span>';
-  const takeBack = part => part === 'manager' && c.emp_signed_at && !c.hr_signed_at ? '<span class="muted">The employee has signed after reading your comments — ask them to take their signature back first to change them.</span>'
-    : open && !c.hr_signed_at ? `<button type="button" class="ghost small" data-unsign="${part}">Take my signature back</button>` : c.hr_signed_at ? '<span class="muted">HR has signed — ask HR to take their signature back first to change it.</span>' : '';
-  const selfSigned = canSelf && c.emp_signed_at ? `<div class="sc-box sc-signed noprint" id="scSelf"><b>A. Employee self-reflection &amp; achievements</b>${c.self_text ? `<div class="sc-text">${esc(c.self_text)}</div>` : '<div class="muted">No self-reflection written.</div>'}
-      <div class="sig-row">${stamp(c.emp_signed_by, c.emp_signed_at)}${takeBack('employee')}</div></div>` : '';
-  const mgrSigned = canMgr && c.mgr_signed_at ? `<div class="sc-box sc-signed noprint" id="scMgr"><b>Line manager's comments</b>
+  const signHint = canSignNow ? '' : '<span class="muted">You can submit once all of this month\'s figures are in.</span>';
+  // a signature can be taken back until the next person has signed
+  const takeBack = part => { const next = ORD.slice(ORD.indexOf(part) + 1).find(signedAt);
+    return !open ? '' : next ? `<span class="muted">${WHO[next]} has signed after you — ask ${next === 'employee' ? 'them' : WHO[next].replace(/^The/, 'the')} to take that signature back first to change this.</span>`
+      : `<button type="button" class="ghost small" data-unsign="${part}">Take my signature back</button>`; };
+  const waitBox = (id, title, text) => `<div class="sc-box sc-wait noprint" id="${id}"><b>${title}</b><div class="muted">⏳ ${text}</div></div>`;
+  // A. the employee: needed, before B and C; locked once the line manager has read it and signed B and C
+  const selfForm = !canSelf ? '' : c.mgr_signed_at ? `<div class="sc-box sc-signed noprint" id="scSelf"><b>${T.A}</b>${c.self_text ? `<div class="sc-text">${esc(c.self_text)}</div>` : '<div class="muted">No self-reflection written.</div>'}
+      <div class="muted">✓ Your line manager has read it and signed B and C, so it can no longer be changed.</div></div>`
+    : `<form class="sc-form noprint" id="scSelf">${pvNote(p.name)}<fieldset class="pv-wrap"${pv ? ' disabled' : ''}><div class="sc-form-h">Your self-reflection${need ? c.self_text ? ' <span class="pill ok">✓ done</span>' : ' <span class="pill warn">needed</span>' : ''}</div>
+      ${ta('self_text', T.A, 'Your main achievements this month, milestones delivered, challenges you met, and any tools or support you need.', c.self_text)}
+      <div class="row"><button>Save my self-reflection</button>${c.self_at ? `<span class="muted">Last saved ${esc(when(c.self_at))}</span>` : ''}<span class="muted">Your line manager reads it, then writes B and C. You can change it until they sign.</span></div></fieldset></form>`;
+  // B and C. the line manager, after A; submitting them is the line manager's signature
+  const mgrForm = !canMgr ? '' : c.mgr_signed_at ? `<div class="sc-box sc-signed noprint" id="scMgr"><b>Line manager's comments</b>
       <div class="sc-text"><b>B.</b> ${esc(c.strengths || '')}</div><div class="sc-text"><b>C.</b> ${esc(c.improve || '')}</div>
-      <div class="sc-text"><b>D.</b> ${esc(RECS_WORDS[c.rec] || '')} — <span class="muted">Justification:</span> ${esc(c.rec_why || '')}</div>
-      <div class="sig-row">${stamp(c.mgr_signed_by, c.mgr_signed_at)}${takeBack('manager')}</div></div>` : '';
-  const selfForm = selfSigned || (canSelf ? `<form class="sc-form noprint" id="scSelf">${pvNote(p.name)}<fieldset class="pv-wrap"${pv ? ' disabled' : ''}><div class="sc-form-h">Your comment <span class="muted">(optional)</span></div>
-      ${ta('self_text', 'A. Employee self-reflection &amp; achievements', 'Your main achievements this month, milestones delivered, challenges you met, and any tools or support you need.', c.self_text)}
-      <div class="row"><button>Save my comment</button>${c.self_at ? `<span class="muted">Last saved ${esc(when(c.self_at))}</span>` : ''}${!canSignNow ? signHint : !c.mgr_signed_at ? '<span class="muted">You sign after your line manager has written and signed B, C and D — then read them, answer E and sign.</span>' : '<span class="muted">Your line manager has signed: read B, C and D, then answer E below and sign.</span>'}</div></fieldset></form>` : '');
-  // E. the employee's response to the rating: answered when they sign, after the line manager has signed B–D
-  const respForm = !canSelf ? '' : c.emp_signed_at ? showE
-    : !c.mgr_signed_at ? `<div class="sc-box"><b>E. Your response to the rating</b><div class="muted">You answer this after your line manager has written and signed B, C and D: you tick whether you agree with the rating, then sign your scorecard.</div>${hrReply}</div>`
-    : `<form class="sc-form noprint" id="scResp">${pvNote(p.name)}<fieldset class="pv-wrap"${pv ? ' disabled' : ''}><div class="sc-form-h">E. Your response to the rating <span class="pill warn">needed to sign</span></div>${hrReply}
-      <fieldset class="sc-rec"><legend class="muted">Having read B, C and D:</legend><label><input type="radio" name="view" value="agree"${c.emp_view === 'agree' ? ' checked' : ''}> I agree with the rating</label><label><input type="radio" name="view" value="disagree"${c.emp_view === 'disagree' ? ' checked' : ''}> I disagree (give reasons below; ${appealWords})</label></fieldset>
-      ${ta('view_text', 'Comments', 'Optional if you agree. If you disagree, say what you disagree with and why — HR is told.', c.emp_view_text)}
-      <div class="row"><button>Save</button>${canSignNow ? '<button class="accent" data-sign="1">Save &amp; sign my scorecard</button>' : signHint}${c.emp_view_at ? `<span class="muted">Last saved ${esc(when(c.emp_view_at))}</span>` : ''}</div>
-      <p class="muted sig-note">Signing stamps your name and the date on the Employee line and locks A and E. HR signs last.</p></fieldset></form>`;
-  const mgrForm = mgrSigned || (canMgr ? `<form class="sc-form noprint" id="scMgr">${pvNote(ME.name)}<fieldset class="pv-wrap"${pv ? ' disabled' : ''}><div class="sc-form-h">Line manager's comments${need && !p.comments.manager ? ' <span class="pill warn">needed for the scorecard to be final</span>' : need ? ' <span class="pill ok">✓ done</span>' : ''}</div>
-      ${ta('strengths', 'B. Manager appraisal summary &amp; strengths', 'Summary of their performance, the skills they showed, and where they did especially well.', c.strengths)}
-      ${ta('improve', 'C. Areas for performance improvement &amp; action plan', 'Skill gaps, coaching needed, ways of working to correct, and the development targets agreed.', c.improve)}
-      <fieldset class="sc-rec"><legend><b>D. Manager final recommendation</b></legend>${Object.entries(RECS_WORDS).map(([k, v]) => `<label><input type="radio" name="rec" value="${k}"${c.rec === k ? ' checked' : ''}> ${esc(v)}</label>`).join('')}</fieldset>
+      <div class="sig-row">${stamp(c.mgr_signed_by, c.mgr_signed_at)}${takeBack('manager')}</div></div>`
+    : need && !c.self_text ? waitBox('scMgr', 'B and C. Line manager\'s comments', `Waiting for ${first}'s self-reflection (A). B and C open once ${first} has written it.`)
+    : `<form class="sc-form noprint" id="scMgr">${pvNote(ME.name)}<fieldset class="pv-wrap"${pv ? ' disabled' : ''}><div class="sc-form-h">Line manager's comments — B and C${need ? ' <span class="pill warn">needed</span>' : ''}</div>
+      ${ta('strengths', T.B, 'Summary of their performance, the skills they showed, and where they did especially well.', c.strengths)}
+      ${ta('improve', T.C, 'Skill gaps, coaching needed, ways of working to correct, and the development targets agreed.', c.improve)}
+      <div class="row">${canSignNow ? '<button class="accent" data-sign="1">Submit B &amp; C — this is my signature</button>' : ''}<button class="ghost">Save draft</button>${signHint}${c.mgr_at ? `<span class="muted">Last saved by ${esc(c.mgr_by || '')}, ${esc(when(c.mgr_at))}</span>` : ''}</div>
+      <p class="muted sig-note">Submitting stamps your name and the date on the Line manager line and locks B and C. Then ${hodWho} writes D.</p></fieldset></form>`;
+  // D. the HOD (the line manager's own manager), after the line manager has signed; submitting D is the HOD's signature
+  const hodForm = !canHod ? '' : c.hod_signed_at ? `<div class="sc-box sc-signed noprint" id="scHod"><b>${T.D}</b><div>${recLine}</div>
+      <div class="sc-text"><span class="muted">Justification:</span> ${esc(c.rec_why || '')}</div>
+      <div class="sig-row">${stamp(c.hod_signed_by, c.hod_signed_at)}${takeBack('hod')}</div></div>`
+    : !c.mgr_signed_at ? waitBox('scHod', T.D, 'Waiting for the line manager to write and submit B and C. Then you write D.')
+    : `<form class="sc-form noprint" id="scHod">${pvNote(ME.name)}<fieldset class="pv-wrap"${pv ? ' disabled' : ''}><div class="sc-form-h">HOD — D. Final recommendation${need ? ' <span class="pill warn">needed</span>' : ''}</div>
+      <p class="muted">Check the figures, the evidence, ${first}'s self-reflection (A) and the line manager's comments (B and C) above, then give your recommendation.</p>
+      <fieldset class="sc-rec"><legend><b>${T.D}</b></legend>${Object.entries(RECS_WORDS).map(([k, v]) => `<label><input type="radio" name="rec" value="${k}"${c.rec === k ? ' checked' : ''}> ${esc(v)}</label>`).join('')}</fieldset>
       ${ta('rec_why', 'Justification', 'Why you recommend this.', c.rec_why)}
-      <div class="row"><button>Save the manager's comments</button>${canSignNow ? '<button class="accent" data-sign="1">Save &amp; sign</button>' : ''}${signHint}${need ? '<span class="muted">B, C, D and the justification must all be filled for the scorecard to be final.</span>' : ''}${c.mgr_at ? `<span class="muted">Last saved by ${esc(c.mgr_by || '')}, ${esc(when(c.mgr_at))}</span>` : ''}</div>${canSignNow ? '<p class="muted sig-note">Signing stamps your name and the date on the Line manager line and locks B, C and D. Then the employee reads them and signs, and HR signs last — the scorecard is final once all three have signed.</p>' : ''}</fieldset></form>` : '');
+      <div class="row">${canSignNow ? '<button class="accent" data-sign="1">Submit D — this is my signature</button>' : ''}<button class="ghost">Save draft</button>${signHint}${c.hod_at ? `<span class="muted">Last saved by ${esc(c.hod_by || '')}, ${esc(when(c.hod_at))}</span>` : ''}</div>
+      <p class="muted sig-note">Submitting stamps your name and the date on the HOD line and locks D. Then HR signs, and ${first} answers E last.</p></fieldset></form>`;
+  // E. the employee's response to the rating: last, after HR has signed; signing it makes the scorecard final (unless they disagree)
+  const respForm = !canSelf ? '' : c.emp_signed_at ? `<div class="sc-box sc-signed noprint" id="scResp"><b>E. Your response to the rating</b><div>${vTick('agree')} I agree with the rating&nbsp;&nbsp;&nbsp; ${vTick('disagree')} I disagree</div>
+      ${c.emp_view_text ? `<div class="sc-text"><span class="muted">Comments:</span> ${esc(c.emp_view_text)}</div>` : ''}${hrReply}<div class="sig-row">${stamp(c.emp_signed_by, c.emp_signed_at)}${takeBack('employee')}</div></div>`
+    : !c.hr_signed_at ? waitBox('scResp', 'E. Your response to the rating', `You answer this last: after your line manager has signed B and C, ${hodWho} has signed D, and HR has signed. Then you tick whether you agree with the rating and sign.`)
+    : `<form class="sc-form noprint" id="scResp">${pvNote(p.name)}<fieldset class="pv-wrap"${pv ? ' disabled' : ''}><div class="sc-form-h">E. Your response to the rating <span class="pill warn">needed to sign</span></div>${hrReply}
+      <fieldset class="sc-rec"><legend class="muted">Having read A to D:</legend><label><input type="radio" name="view" value="agree"${c.emp_view === 'agree' ? ' checked' : ''}> I agree with the rating</label><label><input type="radio" name="view" value="disagree"${c.emp_view === 'disagree' ? ' checked' : ''}> I disagree (give reasons below; ${appealWords})</label></fieldset>
+      ${ta('view_text', 'Comments', 'Optional if you agree. If you disagree, say what you disagree with and why — HR is told.', c.emp_view_text)}
+      <div class="row">${canSignNow ? '<button class="accent" data-sign="1">Save &amp; sign my scorecard</button>' : signHint}<button class="ghost">Save</button>${c.emp_view_at ? `<span class="muted">Last saved ${esc(when(c.emp_view_at))}</span>` : ''}</div>
+      <p class="muted sig-note">Signing stamps your name and the date on the Employee line. If you agree, the scorecard is then final; if you disagree, HR follows it up first.</p></fieldset></form>`;
+  const steps = `the employee writes <b>A</b> → the line manager writes <b>B and C</b> and submits them → ${hodWho} writes <b>D</b> and submits it → <b>HR</b> signs → the employee answers <b>E</b> and signs`;
   el.innerHTML = `<h3 class="sc-ch">Employee &amp; managerial review comments</h3>
-    ${shut ? lockBox : need && !p.comments.done ? `<div class="hint noprint">This scorecard becomes <b>final</b> once every figure is in, the line manager has written <b>B, C and D</b>, and it is signed by the <b>line manager</b>, then the <b>employee</b>, and <b>HR</b> last${p.comments.manager && unsignedBy(p.comments).length ? ` — still to sign: <b>${esc(unsignedBy(p.comments).join(', '))}</b>` : ''}.</div>` : ''}
-    ${selfForm || mgrForm ? `<div class="noprint">${selfForm || showA}${mgrForm || showBD}${respForm || showE}</div><div class="print-only">${printed}</div>` : printed}${escForm}`;
+    ${shut ? lockBox : need && !p.comments.done ? `<div class="hint noprint">This scorecard becomes <b>final</b> once every figure is in and, in this order: ${steps}.${unsignedBy(p.comments).length ? ` Still to sign: <b>${esc(unsignedBy(p.comments).join(', '))}</b>.` : ''}</div>` : ''}
+    ${selfForm || mgrForm || hodForm ? `<div class="noprint">${selfForm || showA}${mgrForm || showBC}${hodForm || showD}${respForm || showE}</div><div class="print-only">${printed}</div>` : printed}${escForm}`;
   const send = (form, part) => form.onsubmit = async e => {
     e.preventDefault();
     const b = Object.fromEntries(new FormData(form)); b.part = part;
@@ -4139,44 +4177,48 @@ async function cardNotes(el, s, p) {
     const btn = e.submitter || form.querySelector('button'); btn.disabled = true;
     try { await api(`/api/comments/${s.period.id}/${p.id}`, { method: 'PUT', body: b });
       if (signIt) await api(`/api/signs/${s.period.id}/${p.id}`, { method: 'POST', body: { part } });
-      toast(signIt ? 'Saved and signed' : 'Comments saved'); const y = window.scrollY; await route(); window.scrollTo(0, y); }
+      toast(signIt ? 'Submitted and signed' : 'Saved'); const y = window.scrollY; await route(); window.scrollTo(0, y); }
     catch (err) { btn.disabled = false; fail(err); }
   };
   if ($('#scSelf') && $('#scSelf').tagName === 'FORM') send($('#scSelf'), 'employee');
   if ($('#scMgr') && $('#scMgr').tagName === 'FORM') send($('#scMgr'), 'manager');
-  if ($('#scResp')) send($('#scResp'), 'employee');
+  if ($('#scHod') && $('#scHod').tagName === 'FORM') send($('#scHod'), 'hod');
+  if ($('#scResp') && $('#scResp').tagName === 'FORM') send($('#scResp'), 'employee');
   if ($('#scEsc')) $('#scEsc').onsubmit = async e => {
     e.preventDefault(); const b = Object.fromEntries(new FormData(e.target)), btn = e.target.querySelector('button');
-    if (b.outcome === 'back' && !await ask(`Send ${p.name}'s scorecard back to the line manager?\n\nThe line manager's and ${p.name.split(' ')[0]}'s signatures are taken back. The line manager changes B–D (or the figures) and signs again, then ${p.name.split(' ')[0]} answers E again.`, { ok: 'Send it back', cancel: 'Not yet' })) return;
+    if (b.outcome === 'back' && !await ask(`Send ${p.name}'s scorecard back to the line manager?\n\nEvery signature is taken back. The line manager changes B and C (or the figures) and signs again, then the HOD, HR, and ${p.name.split(' ')[0]} answers E again.`, { ok: 'Send it back', cancel: 'Not yet' })) return;
     btn.disabled = true;
-    try { await api(`/api/escalation/${s.period.id}/${p.id}`, { method: 'POST', body: b }); toast(b.outcome === 'back' ? 'Reply saved — sent back to the line manager' : 'Reply saved — HR can now sign'); const y = window.scrollY; await route(); window.scrollTo(0, y); }
+    try { await api(`/api/escalation/${s.period.id}/${p.id}`, { method: 'POST', body: b }); toast(b.outcome === 'back' ? 'Reply saved — sent back to the line manager' : 'Reply saved — the rating stands'); const y = window.scrollY; await route(); window.scrollTo(0, y); }
     catch (err) { btn.disabled = false; fail(err); } };
   const line = (label, by, at, extra = '') => `<div class="sig-line${at ? ' signed' : ''}">${label}${at ? `<em class="sig-name">✓ ${esc(by)}</em>` : '<span></span>'}${at ? `<small>Signed ${esc(when(at))}</small>` : 'Date'}${extra}</div>`;
-  const hrBtn = !hrSigns || !open ? '' : c.hr_signed_at ? '<button type="button" class="ghost small noprint" data-unsign="hr">Take HR\'s signature back</button>'
-    : escNow ? '<span class="pill bad noprint">⚠ Disagrees with the rating</span> <button type="button" class="small noprint" data-signhr>Sign as HR anyway</button>'
-    : c.mgr_signed_at && c.emp_signed_at ? '<button type="button" class="small noprint" data-signhr>Sign as HR</button>' : '<span class="muted noprint">HR signs last, after the line manager and the employee</span>';
-  // in the order they sign: line manager, employee, HR
-  if ($('#scSign')) $('#scSign').innerHTML = line('1. Line manager', c.mgr_signed_by, c.mgr_signed_at) + line('2. Employee', c.emp_signed_by, c.emp_signed_at) + line('3. HR', c.hr_signed_by, c.hr_signed_at, hrBtn);
+  const hrBtn = !hrSigns || !open ? '' : c.hr_signed_at ? (c.emp_signed_at ? '' : '<button type="button" class="ghost small noprint" data-unsign="hr">Take HR\'s signature back</button>')
+    : c.hod_signed_at ? '<button type="button" class="small noprint" data-signhr>Sign as HR</button>' : '<span class="muted noprint">HR signs after the line manager and the HOD</span>';
+  // in the order they sign: line manager, HOD, HR, employee
+  if ($('#scSign')) $('#scSign').innerHTML = line('1. Line manager', c.mgr_signed_by, c.mgr_signed_at) + line('2. HOD', c.hod_signed_by, c.hod_signed_at) + line('3. HR', c.hr_signed_by, c.hr_signed_at, hrBtn) + line('4. Employee', c.emp_signed_by, c.emp_signed_at);
   const again = async () => { const y = window.scrollY; await route(); window.scrollTo(0, y); };
   document.querySelectorAll('[data-unsign]').forEach(b => b.onclick = async () => {
     try { await api(`/api/signs/${s.period.id}/${p.id}/${b.dataset.unsign}`, { method: 'DELETE' }); toast('Signature taken back'); await again(); } catch (err) { fail(err); } });
   if ($('[data-signhr]')) $('[data-signhr]').onclick = async () => {
-    if (escNow && !await hrSignOk(p.name, c.emp_view_text || '')) return;
     try { await api(`/api/signs/${s.period.id}/${p.id}`, { method: 'POST', body: { part: 'hr' } }); toast('Signed as HR'); await again(); } catch (err) { fail(err); } };
-  // at the top of the scorecard: what the person looking at it still has to write, with a link down to the box
+  // at the top of the scorecard: what the person looking at it has to do next, with a link down to the box
   const call = $('#scCall');
   if (call) {
     const go = (id, label) => `<button type="button" class="small" data-go="${id}">${label} ↓</button>`;
-    call.innerHTML = shut && ruleLock ? `<div class="hint warn sc-call">🔒 <b>This scorecard is locked</b> — the role's JD ${esc(ruleLock.replace(/^it /, ''))}. See below.</div>`
-    : shut ? `<div class="hint warn sc-call">🔒 <b>This scorecard can't be filled in yet</b> — the source of target is not uploaded for ${gap.length === 1 ? `KPI ${gap[0].no}` : `KPIs ${gap.map(k => k.no).join(', ')}`}. ${go('scLock', 'See what is missing')}</div>`
-      : escForm ? `<div class="hint warn sc-call">⚠ <b>Escalated to HR:</b> ${esc(p.name)} signed but does not agree with the rating. Follow it up and write HR's reply, or sign it as it is. ${go('scEsc', 'Follow it up')}</div>`
-      : canSelf && canSignNow && c.mgr_signed_at && !c.emp_signed_at ? `<div class="hint sc-call">✍ <b>Your line manager has written and signed comments B, C and D.</b> Read them, answer E (do you agree with the rating?), then sign your scorecard. ${go('scResp', 'Read and sign')}</div>`
-      : canSelf ? `<div class="hint${c.self_text ? ' good' : ''} sc-call">${c.self_text
-        ? `✓ Your self-reflection (A) for ${esc(s.period.label)} is saved. You can change it until the month is closed. ${go('scSelf', 'Open it')}`
-        : `✍ <b>Write your self-reflection (A) for ${esc(s.period.label)}</b> — your main achievements, the challenges you met, and any tools or support you need. Your line manager reads it before writing B, C and D. ${go('scSelf', 'Write it now')}`}</div>`
-      : canMgr ? `<div class="hint${p.comments && p.comments.manager ? ' good' : ''} sc-call">${p.comments && p.comments.manager
-        ? `✓ Your comments B, C and D for ${esc(p.name)} are saved. ${go('scMgr', 'Open them')}`
-        : `✍ <b>As ${esc(p.name.split(' ')[0])}'s line manager, write comments B, C and D</b>${c.self_text ? ` — ${esc(p.name.split(' ')[0])} has written their self-reflection (A); read it first` : ''}.${need ? ' The scorecard is final only once they are written.' : ''} ${go('scMgr', 'Write them now')}`}</div>` : '';
+    const hint = (cls, html) => `<div class="hint${cls ? ` ${cls}` : ''} sc-call">${html}</div>`;
+    call.innerHTML = shut && ruleLock ? hint('warn', `🔒 <b>This scorecard is locked</b> — the role's JD ${esc(ruleLock.replace(/^it /, ''))}. See below.`)
+      : shut ? hint('warn', `🔒 <b>This scorecard can't be filled in yet</b> — the source of target is not uploaded for ${gap.length === 1 ? `KPI ${gap[0].no}` : `KPIs ${gap.map(k => k.no).join(', ')}`}. ${go('scLock', 'See what is missing')}`)
+      : escForm ? hint('warn', `⚠ <b>Escalated to HR:</b> ${esc(p.name)} signed but does not agree with the rating. Follow it up and write HR's reply. ${go('scEsc', 'Follow it up')}`)
+      : canSelf && !c.emp_signed_at && c.hr_signed_at ? hint('', `✍ <b>Your line manager, ${hodWho} and HR have signed.</b> Read A to D, answer E (do you agree with the rating?), then sign your scorecard. ${go('scResp', 'Read and sign')}`)
+      : canSelf && c.emp_signed_at ? hint('good', `✓ You have signed your ${esc(s.period.label)} scorecard.`)
+      : canSelf && !c.mgr_signed_at ? hint(c.self_text ? 'good' : '', c.self_text
+        ? `✓ Your self-reflection (A) for ${esc(s.period.label)} is saved. Your line manager writes B and C next. ${go('scSelf', 'Open it')}`
+        : `✍ <b>Write your self-reflection (A) for ${esc(s.period.label)}</b> — your main achievements, the challenges you met, and any tools or support you need. It is needed: your line manager writes B and C after reading it. ${go('scSelf', 'Write it now')}`)
+      : canSelf ? hint('', `⏳ Your scorecard is with ${!c.hod_signed_at ? hodWho : 'HR'}. You answer E and sign last — you will get an email.`)
+      : canMgr && !c.mgr_signed_at ? (need && !c.self_text ? hint('', `⏳ <b>Waiting for ${first}'s self-reflection (A).</b> You write B and C once it is in.`)
+        : hint('', `✍ <b>As ${first}'s line manager, write B and C</b>${c.self_text ? ` — read ${first}'s self-reflection (A) first` : ''}, then submit them (that is your signature). ${go('scMgr', 'Write them now')}`))
+      : canHod && c.mgr_signed_at && !c.hod_signed_at ? hint('', `✍ <b>As HOD, write D for ${esc(p.name)}</b> — check the figures, the evidence, A, B and C, then give your recommendation and submit it (that is your signature). ${go('scHod', 'Write D now')}`)
+      : canHod && !c.hod_signed_at ? hint('', `⏳ Waiting for the line manager to write and submit B and C. Then you write D.`)
+      : canMgr || canHod ? hint('good', `✓ ${canHod && c.hod_signed_at ? 'You have submitted D.' : 'You have submitted B and C.'} ${!c.hod_signed_at ? `${hodWho[0].toUpperCase()}${hodWho.slice(1)} writes D next.` : !c.hr_signed_at ? 'HR signs next.' : !c.emp_signed_at ? `${first} answers E and signs last.` : ''}`) : '';
     call.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const f = $(`#${b.dataset.go}`); f.scrollIntoView({ behavior: 'smooth', block: 'start' }); f.querySelector('textarea')?.focus({ preventScroll: true }); });
   }
 }
@@ -4559,8 +4601,9 @@ const CAN_TABLE = [
   ['Upload source documents (SOPs, SLAs, policies)', '✓ (and edit, remove)', '✓ (and edit, remove)', '—', 'Upload only', '—'],
   ['Say where KPI figures come from; fix calculations HR did not agree', '✓', '✓', '—', 'Departments ticked for them', '—'],
   ['Write the self-reflection (A)', 'Their own', 'Their own', 'Their own', 'Their own', 'Their own'],
-  ['Write comments B, C, D (only the line manager — not HR or managers further up)', 'People who report straight to them', 'People who report straight to them', 'People who report straight to them', 'People who report straight to them', '—'],
-  ['Sign scorecards (employee and line manager first, HR last)', 'As HR; their own; as line manager', 'As HR; their own; as line manager', 'Their own; as line manager', 'Their own; as line manager', 'Their own'],
+  ['Write comments B and C (only the line manager — not HR)', 'People who report straight to them', 'People who report straight to them', 'People who report straight to them', 'People who report straight to them', '—'],
+  ['Write D as HOD (the line manager\'s own manager)', 'People two levels below them', 'People two levels below them', 'People two levels below them', 'People two levels below them', '—'],
+  ['Sign scorecards (line manager, HOD, HR, then the employee last)', 'As HR; their own; as line manager or HOD', 'As HR; their own; as line manager or HOD', 'Their own; as line manager or HOD', 'Their own; as line manager or HOD', 'Their own'],
   ['People, reporting lines, staff list import, months', '✓', '✓', '—', '—', '—'],
   ['Scoring rules: the rating bands, the cap on one KPI, and what each level means', '✓', '✓', '—', '—', '—'],
   ['Users & access (add accounts, reset passwords, turn access off), activity log', '✓', '✓', '—', '—', '—'],
@@ -4957,9 +5000,10 @@ function helpPage() {
     lead = 'What this page is and how your score works.';
     body = section('Each month, in order', [
       item(ICON.scale, '1. Your manager enters your figures', 'First they attach the document each target comes from (the SLA, the policy, the target sheet), then your figures, then the evidence behind them.'),
-      item(ICON.people, '2. You write your self-reflection (A)', 'Open <b>My scorecard &amp; self-reflection (A)</b> and write your main achievements, the challenges you met, and any tools or support you need. A yellow box at the top of your scorecard takes you to it. You can change it until the month is closed.'),
-      item(ICON.check, '3. Your line manager writes B, C and D and signs', 'Their appraisal &amp; your strengths, areas to improve with an action plan, and their recommendation.'),
-      item(ICON.check, '4. You read them and sign', 'Once your line manager has signed, open your scorecard, read B, C and D and click <b>Save &amp; sign my scorecard</b>. HR signs last; then your scorecard is final.'),
+      item(ICON.people, '2. You write your self-reflection (A)', 'Open <b>My scorecard &amp; self-reflection (A)</b> and write your main achievements, the challenges you met, and any tools or support you need. It is needed: your line manager writes B and C only after it. A yellow box at the top of your scorecard takes you to it. You can change it until your line manager signs.'),
+      item(ICON.check, '3. Your line manager writes B and C', 'Their appraisal &amp; your strengths, and areas to improve with an action plan. Submitting them is their signature.'),
+      item(ICON.check, '4. The HOD writes D', 'The HOD (your line manager\'s own manager) checks everything and writes their final recommendation (D). Submitting it is their signature. Then HR signs.'),
+      item(ICON.check, '5. You answer E and sign last', 'Once HR has signed you get an email. Open your scorecard, read A to D, tick whether you agree with the rating (E) and click <b>Save &amp; sign my scorecard</b>. Then it is final. If you disagree, HR follows it up first.'),
     ]) + note('If something looks wrong, talk to your manager or HR. Your rating is one of the five SFKL levels below; hover over a level on your scorecard, or open “What each level means”, to read it.');
   } else if (personal()) { // a department manager
     lead = 'What each of your pages is for, in the order you use them.';
@@ -4970,7 +5014,7 @@ function helpPage() {
       item(ICON.check, 'Team JDs', 'The JD of every role in your team, as HR uploaded it (only HR uploads JDs — tell HR if one is wrong), and who in your team has read and agreed to their JD. Everyone — you too — reads their own JD and clicks <b>I agree</b> when they sign in, and again whenever HR uploads a new version of it.'),
       item(ICON.check, 'Figures your people send you', 'Your people can send their own figures and evidence for each KPI (My figures &amp; evidence), at any time in the month. On <b>1. Sources of target, figures &amp; evidence</b> each such KPI shows what they sent: <b>✓ Approve</b> (their figures then count), <b>✎ Change &amp; approve</b> (type your own figures; they see what you changed) or <b>✕ Send back</b> with what to correct. <b>Follow up</b> on your Overview lists what is waiting for you.'),
       item(ICON.scale, '1. Sources of target, figures &amp; evidence', 'For each KPI, in order: <b>1.</b> the <b>source of the target</b> — the SOP, SLA or policy the JD names. If HR has not uploaded it yet, upload it there; it is read and checked (right version, the section, does it state the target), and every KPI that names it uses it. A scanned document can\'t be read: open it and say whether it states the target. The figure boxes stay locked until the source is in. A target set each period (e.g. the month\'s sales target) needs that month\'s source of target instead. <b>2.</b> type each person\'s figures. <b>3.</b> attach the evidence you took the figures from.'),
-      item(ICON.check, '2. Scores &amp; comments (B–D)', "See each person's score and open their scorecard. Read their self-reflection (A), then write <b>B</b> appraisal &amp; strengths, <b>C</b> areas to improve &amp; action plan, <b>D</b> your recommendation. Then click <b>Save &amp; sign</b>. The order is: <b>you</b> write B, C, D and sign, then the <b>employee</b> reads them and signs, then <b>HR</b> signs last. From November 2026 a scorecard is only final once all three have signed. The <b>Progress</b> tab shows, for everyone, how far each scorecard has got: figures, A, B–D, the three signatures, final."),
+      item(ICON.check, '2. Scores &amp; comments (B–D)', "See each person's score and open their scorecard. The order is: the <b>employee</b> writes their self-reflection (A); <b>you</b>, their line manager, write <b>B</b> appraisal &amp; strengths and <b>C</b> areas to improve &amp; action plan and click <b>Submit B &amp; C</b> (your signature); the <b>HOD</b> — your own manager — writes <b>D</b>, the final recommendation, and submits it (their signature); <b>HR</b> signs; then the <b>employee</b> answers E and signs last. For people two levels below you, <b>you</b> are the HOD and write D. The <b>Progress</b> tab shows how far each scorecard has got."),
       item(ICON.check, 'My figures &amp; evidence', 'Type your own figure for each KPI and attach the document it comes from — at any time while the month is open. Each KPI you send goes to your line manager, who <b>approves</b> it (and may correct the figure) or <b>sends it back</b> with a reason; then you correct it and send it again. A figure counts on your scorecard once it is approved, and can\'t be changed by you after that.'),
       item(ICON.people, 'My scorecard &amp; self-reflection (A)', 'Your own score — from the figures your manager approved or entered — and your own self-reflection (A).'),
     ]) + note('Do everything before the month is closed; after it closes the scores are final. Performance data is confidential.');
@@ -4978,12 +5022,12 @@ function helpPage() {
     lead = 'What this system is and what each part of the menu does.';
     // the menu in the order the cycle happens: set-up → before the month → during the month → after the month
     const mods = [
-      item(ICON.check, 'Dashboard', role === 'management' ? 'Where the month has got (the current step), how far each department is — figures in, comments B–D, scorecards signed by the employee, line manager and HR — and how it did: the company average, final scorecards and each department\'s average.'
+      item(ICON.check, 'Dashboard', role === 'management' ? 'Where the month has got (the current step), how far each department is — figures in, comments B and C, scorecards signed by the line manager, HOD, HR and employee — and how it did: the company average, final scorecards and each department\'s average.'
         : '<b>Follow up</b> at the top: every error to fix across all departments — a JD missing what HR\'s JD template asks for, KPI weights not at 100%, an empty <b>Source of target</b> column, a section that does not state the target — and the source documents the JDs name that are not uploaded yet. The number on the menu\'s Dashboard counts them (red when there is an error). Below: where the month is now (the current step) and what needs attention — sources of target, figures, evidence, comments, signatures. Click a number to see the list behind it.'),
       item(ICON.building, '1 · Set-up', `<b>Departments &amp; roles</b>: every department, its roles, KPIs, weights, targets and calculations from the JDs (import, replace and refresh JDs, export to Excel). Each JD is checked against HR's JD template (v1.2), and each KPI is worked out by the formula in the JD's Measurement column; if an agreed calculation differs, the KPI says so and HR can switch it to the JD formula. Line managers can also upload and replace the JDs of their own departments — theirs must follow the template. <b>Every role needs 3 to 5 KPIs adding up to 100%</b>. In November 2026 a role that breaks this only shows a warning; <b>from December 2026</b> it is locked — nobody can fill in its figures, comments or signatures until a corrected JD is uploaded. Its line manager is told on their Overview. <b>Figure sources</b>: where each KPI's monthly figure comes from, as its manager said.${role !== 'management' ? " <b>Staff &amp; reporting lines</b>: the staff list, each person's KPI role, who they report to, and the own figures forms." : ''}`),
       item(ICON.check, '2 · Before the month', '<b>Targets &amp; sources of target</b>: every role\'s KPIs and targets from the JD, each JD checked against HR\'s JD template (what is missing), and each KPI\'s <b>Source of target</b> checked. <b>Source documents</b>: upload each SOP, SLA or policy the JDs name <b>once</b> — the system reads it and checks, for every KPI that names it, that it is the same version, that each section the JD names is in it, and whether that section states the target (e.g. 85%). A scanned document can\'t be read, so a person opens it and says. A KPI\'s figures open once the documents its JD names are uploaded; a target set each period needs that month\'s source of target instead, attached here (or by the line manager on the monthly figures page). This all comes <b>before</b> anyone fills in figures: until a KPI\'s source is in, its figures stay locked everywhere — the figures page, staff\'s own figures forms and figures from a system.'),
       item(ICON.scale, '3 · During the month', '<b>This month</b>: the 10 steps — from HR uploading the JDs to HR closing the month — where each department is now and what it does next; add, close or delete a month. <b>Monthly figures</b>: each department\'s page — for each KPI, 1. the source of target, 2. the figures, 3. the evidence. <b>Scorecard filling</b>: everyone\'s progress — each person\'s figures (who entered each one and where it came from), the evidence for each KPI, the review comments (A by the employee, B–D by the line manager) and the signatures (employee, line manager, HR).'),
-      item(ICON.download, '4 · After the month', '<b>HR signatures</b>: the scorecards the employee and the line manager have both signed, ready for HR to sign (HR signs last; then the scorecard is final), the ones not ready yet and what each is waiting for, and the ones HR has signed. <b>Final scorecards</b>: the finished scorecards with their evidence files, and a zip of each department\'s. <b>Scores</b>: everyone\'s score KPI by KPI (all roles, or pick one), and how each was worked out. <b>Reports</b>: 1. each department\'s average score, 2. everyone\'s score in a department, 3. everyone\'s points KPI by KPI — as Excel or print / PDF.'),
+      item(ICON.download, '4 · After the month', '<b>HR signatures</b>: the scorecards the line manager and the HOD have both signed, ready for HR to sign (then the employee answers E and signs last, and the scorecard is final), the ones not ready yet and what each is waiting for, and the ones HR has signed. <b>Final scorecards</b>: the finished scorecards with their evidence files, and a zip of each department\'s. <b>Scores</b>: everyone\'s score KPI by KPI (all roles, or pick one), and how each was worked out. <b>Reports</b>: 1. each department\'s average score, 2. everyone\'s score in a department, 3. everyone\'s points KPI by KPI — as Excel or print / PDF.'),
     ];
     if (can.hr()) mods.push(item(ICON.key, 'Administration · Users &amp; access', can.admin()
       ? 'Tabs for: who can sign in, the sign-in settings, Preview as, what each role can do, and the activity log.'

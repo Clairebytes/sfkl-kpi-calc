@@ -656,10 +656,12 @@ app.get('/api/cycle/month/:period', wrap((req, res) => res.json(cycle.monthOf(+r
 // review comments on one person's scorecard: A by the employee, B–D by their line manager (who may do which: lib/auth.js)
 app.get('/api/comments/:period/:employee', wrap((req, res) => res.json({ comments: review.get(+req.params.period, +req.params.employee), recs: review.RECS,
   // what the person looking may write: their own A, or B–D as the line manager (checked again when they save)
-  may: { self: auth.mayComment(req.user, req.params.employee, 'employee'), manager: auth.mayComment(req.user, req.params.employee, 'manager') },
+  may: { self: auth.mayComment(req.user, req.params.employee, 'employee'), manager: auth.mayComment(req.user, req.params.employee, 'manager'), hod: auth.mayComment(req.user, req.params.employee, 'hod') },
+  // who writes D (the line manager's own manager), by name, so everyone sees who it is waiting for
+  hodName: review.nameOf(review.hodOf(req.params.employee)),
   // a preview: what the previewed person could write (their form is shown greyed out)
   hr: !req.user.preview && ['admin', 'hr'].includes(req.user.role), // signs the HR line
-  mayAs: req.user.preview ? { self: !!auth.mayCommentAs(req.user, req.params.employee, 'employee'), manager: !!auth.mayCommentAs(req.user, req.params.employee, 'manager') } : null,
+  mayAs: req.user.preview ? { self: !!auth.mayCommentAs(req.user, req.params.employee, 'employee'), manager: !!auth.mayCommentAs(req.user, req.params.employee, 'manager'), hod: !!auth.mayCommentAs(req.user, req.params.employee, 'hod') } : null,
   // KPIs whose source of target is not uploaded yet: the boxes stay shut until they are (review.save refuses too)
   sourcesMissing: (p => p ? review.sourcesMissing(p, req.params.employee) : [])(db.prepare('SELECT * FROM periods WHERE id = ?').get(+req.params.period)) })));
 app.put('/api/comments/:period/:employee', wrap((req, res) => res.json({ comments: review.save(+req.params.period, +req.params.employee, req.body.part, req.body, req.user.name) })));
