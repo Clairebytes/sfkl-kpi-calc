@@ -24,7 +24,9 @@
     "owner-log-check": "node scripts/owner-log-check.js",
     "space-check": "node scripts/space-check.js",
     "devs-check": "node scripts/restore-devs.js",
-    "devs-apply": "node scripts/restore-devs.js --apply"
+    "devs-apply": "node scripts/restore-devs.js --apply",
+    "tell-hod": "node scripts/tell-hod.js",
+    "tell-hod-send": "node scripts/tell-hod.js --send"
   },
   "dependencies": {
     "adm-zip": "^0.5.18",
