@@ -1917,3 +1917,14 @@ table.iss-t td:first-child { width: 28%; } table.iss-t .pill { margin-top: 4px; 
 .gs.gs-waiting { border-left-color: var(--amber); }
 .gs-all { margin: 10px 0 0; font-weight: 600; color: var(--green); }
 @media (max-width: 640px) { .gs { grid-template-columns: 1fr; } .gs-num { display: none; } .gs-top .pill { margin-left: 0; } }
+/* Pick a JD for my people (16 Dec 2026) */
+.steps-plain { margin: 0 0 10px 1.2em; padding: 0; }
+.steps-plain li { margin: 4px 0; }
+.pick-t select { width: 100%; max-width: 420px; }
+.pick-t td { vertical-align: top; }
+.pick-t button:disabled { opacity: .45; cursor: default; }
+/* Overview notice: people whose JD the manager must pick (16 Dec 2026) */
+.mh-notice { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin: 0 0 16px; border: 1px solid #f3c58a; border-left: 5px solid #e8730c; border-radius: 10px; background: #fff6ea; }
+.mh-notice > div { flex: 1; }
+.mh-notice-ic { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #e8730c; color: #fff; font-weight: 700; display: grid; place-items: center; }
+.mh-notice .btn { flex: none; }

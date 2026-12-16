@@ -2650,6 +2650,7 @@ const myNav = active => {
   // in the order the work is done: set-up once, then each month 1. sources of target → figures → evidence, 2. scores and comments
   if (ME.role === 'manager') t.push(['#team', 'Overview', 'home']);
   if (ME.role === 'manager' && (ME.jdDepts || ME.depts).length) t.push(['#team/jds', 'Set-up: Team JDs', 'jds']);
+  if (ME.role === 'manager' && ME.team.length) t.push(['#team/pickjd', 'Set-up: Pick a JD for my people', 'pickjd']);
   // where each KPI's figures come from (by hand, an Excel sheet, a system): the departments HR gave them, and those their team's roles are in
   const srcDepts = ME.role === 'manager' ? [...new Set([...ME.depts, ...(ME.jdDepts || [])])] : ME.depts;
   t.push(...srcDepts.map(d => [`#manager/${encodeURIComponent(d)}`, `Set-up: where figures come from${srcDepts.length > 1 ? ` · ${d}` : ''}`, `src:${d}`]));
@@ -2663,7 +2664,7 @@ const myNav = active => {
   return '';
 };
 // the sidebar of a manager or employee: the same items, grouped — set-up once, every month, me — with the page you are on lit up
-const SIDE_ICONS = { home: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', jds: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6', src: 'M4 5h16M4 12h10M4 19h6M17 15l3 3-3 3',
+const SIDE_ICONS = { home: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', pickjd: 'M9 7a3 3 0 1 0 0 .01M3 20a6 6 0 0 1 12 0M16 11l2 2 4-4', jds: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6', src: 'M4 5h16M4 12h10M4 19h6M17 15l3 3-3 3',
   srcdocs: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 14l2 2 4-4', figures: 'M4 20V4h16v16zM8 9h8M8 13h8M8 17h4', scores: 'M3 21h18M5 11h3v7H5zM10.5 6h3v12h-3zM16 9h3v9h-3z',
   mine: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c.8-4 4-6 8-6s7.2 2 8 6', revisions: 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M8.5 15l2 2 4-4', myfigs: 'M4 20V4h16v16zM8 9h8M8 13h5M15 15l2 2 3-4', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.6 9a2.4 2.4 0 1 1 3.4 2.2c-.9.4-1.2.9-1.2 1.8M12 17h.01' };
 function mgrSide(items, active) {
@@ -2671,7 +2672,7 @@ function mgrSide(items, active) {
   document.body.classList.toggle('has-mside', items.length > 0);
   if (!items.length) { el.innerHTML = ''; return; }
   // the same groups as the admin menu: what is set up once, what is done every month, and their own scorecard
-  const GROUPS = [['m-setup', '1 · Set-up (once)', k => ['jds', 'srcdocs'].includes(k) || k.startsWith('src:')], ['m-month', '2 · Every month', k => ['figures', 'scores'].includes(k)], ['m-me', '3 · My own scorecard', k => k === 'mine' || k === 'myfigs']];
+  const GROUPS = [['m-setup', '1 · Set-up (once)', k => ['jds', 'pickjd', 'srcdocs'].includes(k) || k.startsWith('src:')], ['m-month', '2 · Every month', k => ['figures', 'scores'].includes(k)], ['m-me', '3 · My own scorecard', k => k === 'mine' || k === 'myfigs']];
   const link = ([href, label, k]) => `<a href="${href}" data-mnav="${esc(k)}"${k === active ? ' class="on" aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${SIDE_ICONS[k.startsWith('src:') ? 'src' : k] || SIDE_ICONS.home}"/></svg>${esc(label.replace(/^Set-up: /, '').replace(/^\d\. /, '').replace(/^./, c => c.toUpperCase()))}${k === 'revisions' && ME.approvals ? `<span class="side-badge bad" title="${plural(ME.approvals, 'revision')} waiting for your approval">${ME.approvals}</span>` : ''}</a>`;
   const closed = navClosed(), loose = items.filter(([, , k]) => !GROUPS.some(([, , f]) => f(k)));
   el.innerHTML = `<a class="brand" href="#"><img src="logo.png" alt="Savanna Fibre"><span><b>Savanna Fibre</b><small>KPI &amp; Performance · v1.1</small></span></a>
@@ -2782,6 +2783,8 @@ function mgrFollowItems(r) {
       : `🔒 The JD ${ruleBad.join(', and ')}. You can't fill in this role's figures or scorecards until HR uploads a corrected JD.`, go: ['#team/jds', 'See the JD →'], note: ASK });
     if (x.check && x.check.missing) bad.push({ where: x.name, sub: d.dept, what: `The JD is missing ${plural(x.check.missing, 'thing')} HR's JD template asks for: ${esc(x.check.items.filter(i => !i.ok && i.level === 'missing').map(i => i.text).slice(0, 4).join(', '))}${x.check.missing > 4 ? '…' : ''}.`, go: ['#team/jds', 'See the JD →'], note: ASK });
   }
+  // people below them with no JD: the line manager or HOD picks one (Pick a JD for my people)
+  if (r.noJd) todo.push({ where: 'Job descriptions', sub: plural(r.noJd, 'person', 'people'), what: `The system is not sure which JD <b>${plural(r.noJd, 'person', 'people')}</b> in your team ${r.noJd === 1 ? 'belongs' : 'belong'} to, so they have no KPIs and no scorecard. Pick their JD, or send them to HR.`, go: ['#team/pickjd', 'Pick their JD →'] });
   // people below them who have not yet read and agreed to their JD (asked when they sign in, and again when HR changes it)
   const notAgreed = (r.jdAcks || []).filter(x => x.state === 'not' || x.state === 'old');
   if (notAgreed.length) todo.push({ where: 'Job descriptions', sub: plural(notAgreed.length, 'person', 'people'),
@@ -2860,6 +2863,9 @@ function hrFollowItems(pre, acks, sum) {
     what: `${plural(x.not + x.old + (x.replied || 0), 'person', 'people')} not yet read and agreed to this JD${x.old ? ` (${x.old} asked again because the JD changed)` : ''}${x.replied ? ` (${x.replied} reading it again after your reply)` : ''}. They are asked when they next sign in.`, go: [`#role/${x.roleId}`, 'See who →'] });
   // people on the staff list with no JD (no KPI role): their department's new JD is not uploaded yet, or it is in but did not
   // match their designation — then HR picks their role on Staff & reporting lines
+  // people a HOD or line manager sent to HR (Pick a JD for my people): not in their department, or none of its JDs fits
+  { const by = new Map(); for (const x of (acks && acks.sentToHr) || []) { const k = x.department || 'No department'; if (!by.has(k)) by.set(k, []); by.get(k).push(x); }
+    for (const [d, l] of by) todo.push({ where: d, sub: 'Sent to HR by their HOD', what: `<b>${plural(l.length, 'person', 'people')}</b> sent to you: ${l.slice(0, 4).map(x => `${esc(x.name)} (${esc(x.designation || '—')}) — ${x.why === 'notmine' ? '<b>not in this department</b>' : 'no JD fits'}`).join('; ')}${l.length > 4 ? ` +${l.length - 4}` : ''}. Pick their JD or correct their department.`, go: ['#people', 'Staff list →'] }); }
   for (const g of (acks && acks.noJd) || []) todo.push({ where: g.dept, sub: 'People with no JD', what: `<b>${plural(g.n, 'person', 'people')}</b> with no JD yet: ${esc(g.designations.slice(0, 4).map(x => `${x.d}${x.c > 1 ? ` (${x.c})` : ''}`).join(', '))}${g.designations.length > 4 ? ` +${g.designations.length - 4} more designations` : ''}. Upload their JD, or pick their role on Staff &amp; reporting lines if it is already in.`, go: ['#people/norole', 'See who →'] });
   for (const r of pre) {
     const nos = l => l.map(k => k.no).join(', '), total = r.kpis.reduce((a, k) => a + (k.weight || 0), 0), ch = r.jd.check, out = [];
@@ -3028,6 +3034,46 @@ function bindJdReplies(el, redraw) {
     catch (e) { b.disabled = false; fail(e); }
   });
 }
+// the HOD (or line manager) maps the JD of people in their team the system is unsure of (lib/jdpick.js): a JD in their own
+// department comes close to their job title. Only that department's JDs can be picked; none fits → send them to HR.
+// Also the Excel list of everything wrong in their departments, the same file HR and the administrator download.
+async function pickJdPage() {
+  if (ME.role !== 'manager' || !ME.team.length) { location.replace('#team'); return; }
+  const r = await api('/api/team/jdpick'), todo = r.people.filter(p => !p.roleId && !p.sentToHr), toHr = r.people.filter(p => !p.roleId && p.sentToHr), picked = r.people.filter(p => p.roleId);
+  const lead = 'The system is <b>not sure which JD</b> these people in your team belong to: their job title on HR\'s staff list is close to a JD in their department, but not the same. You know what they do: pick their JD, or send them to HR if none fits.';
+  const opts = p => { const close = p.jds.filter(j => p.close.includes(j.id)), rest = p.jds.filter(j => !p.close.includes(j.id));
+    const o = j => `<option value="${j.id}"${j.id === p.roleId ? ' selected' : ''}>${esc(j.name)}${j.kpis ? '' : ' (no KPIs yet)'}</option>`;
+    return `<option value=""${p.roleId || p.sentToHr ? '' : ' selected'} disabled>— Pick their JD —</option>
+      <optgroup label="Closest to their job title">${close.map(o).join('')}</optgroup>
+      ${rest.length ? `<optgroup label="Other JDs in ${esc(p.dept)}">${rest.map(o).join('')}</optgroup>` : ''}
+      <optgroup label="Send to HR"><option value="nofit"${!p.roleId && p.sentToHr && p.sentWhy !== 'notmine' ? ' selected' : ''}>No JD fits — send to HR</option><option value="notmine"${!p.roleId && p.sentWhy === 'notmine' ? ' selected' : ''}>Not in my department — send to HR</option></optgroup>`; };
+  const now = p => p.roleId ? `<span class="pill ok">✓ ${esc(p.role)}</span><div class="muted">picked by ${esc(p.pickedBy || '')}${p.pickedAt ? `, ${esc(fmtDay(p.pickedAt))}` : ''}</div>`
+    : p.sentToHr ? `<span class="pill plain">Sent to HR</span><div class="muted">${p.sentWhy === 'notmine' ? 'not in this department' : 'no JD fits'} · by ${esc(p.sentToHr)}</div>` : '<span class="pill warn">Not sure — pick</span>';
+  const row = p => `<tr data-pick="${p.id}"><td><b>${esc(p.name)}</b>${p.staff_no ? ` <span class="muted">${esc(p.staff_no)}</span>` : ''}
+      <div class="muted">${esc(p.designation || 'No job title on the staff list')}${p.boss ? ` · reports to ${esc(p.boss)}` : ''}</div></td>
+    <td>${p.locked ? `<b>${esc(p.role)}</b><div class="muted">🔒 Figures are already in on this JD this month — ask HR to change it.</div>`
+      : `<select aria-label="JD for ${esc(p.name)}">${opts(p)}</select>`}</td>
+    <td>${now(p)}</td><td class="num">${p.locked ? '' : '<button class="small" data-save disabled>Save</button>'}</td></tr>`;
+  const table = l => { const by = new Map(); l.forEach(p => { const k = p.dept || p.department || 'No department'; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
+    return [...by].map(([d, ps]) => `<h3>${esc(d)} <span class="count">${ps.length}</span></h3><div class="wrap"><table class="pick-t"><tr><th>Person</th><th>Their JD</th><th>Now</th><th class="num"></th></tr>${ps.map(row).join('')}</table></div>`).join(''); };
+  $('#view').innerHTML = `${myHead('Pick a JD for my people', 'pickjd', lead)}
+    <section class="panel"><ol class="steps-plain">
+      <li><b>Pick their JD</b> from their department's JDs. The closest to their job title are at the top.</li>
+      <li>Click <b>Save</b>. They get the JD's KPIs and scorecard straight away, and are asked to read the JD and agree when they sign in.</li>
+      <li><b>None fits, or not in your department?</b> Pick <b>No JD fits — send to HR</b> or <b>Not in my department — send to HR</b>, and Save. It goes to HR's Follow up: HR picks or uploads their JD, or moves them to the right department.</li></ol>
+      <p class="muted">People whose job title is not close to any JD in their department are not listed here: HR picks their JD${r.toHr ? ` (${plural(r.toHr, 'person', 'people')} in your team)` : ''}. You can change your pick until figures or evidence are entered on it; HR can always change it. Every pick is in the activity log.</p>
+      <div class="row"><a class="btn ghost" href="${issuesHref('')}" title="Everything wrong in your departments' JDs and set-up, including people with no JD — the same file HR downloads">${ICON.download}Download my errors (Excel)</a></div></section>
+    <section class="panel"><div class="section-head"><h2>Not sure — pick their JD <span class="count">${todo.length}</span></h2>${todo.length ? '<span class="pill warn">Next: pick their JD</span>' : '<span class="pill ok">✓ Nobody waiting for you</span>'}</div>
+      ${todo.length ? table(todo) : '<p class="muted">Nobody in your team is waiting for you to pick a JD.</p>'}</section>
+    ${toHr.length ? `<section class="panel"><div class="section-head"><h2>Sent to HR <span class="count">${toHr.length}</span></h2></div><p class="muted">HR picks or uploads their JD. You can still pick one here if you change your mind.</p>${table(toHr)}</section>` : ''}
+    ${picked.length ? `<section class="panel"><div class="section-head"><h2>JDs picked by you or another manager <span class="count">${picked.length}</span></h2></div>${table(picked)}</section>` : ''}`;
+  $('#view').querySelectorAll('tr[data-pick]').forEach(tr => { const sel = tr.querySelector('select'), b = tr.querySelector('[data-save]'); if (!sel || !b) return;
+    const was = sel.value; sel.onchange = () => { b.disabled = !sel.value || sel.value === was; };
+    b.onclick = async () => { b.disabled = true; const hr = sel.value === 'nofit' || sel.value === 'notmine';
+      try { await api('/api/team/jdpick', { method: 'POST', body: { employee: +tr.dataset.pick, role: hr ? sel.value : +sel.value } });
+        toast(hr ? 'Sent to HR — HR picks or uploads their JD' : 'Saved — they now have this JD, its KPIs and a scorecard'); pickJdPage(); }
+      catch (e) { b.disabled = false; fail(e); } }; });
+}
 async function teamJds() {
   if (ME.role !== 'manager' || !(ME.jdDepts || ME.depts).length) { location.replace('#team'); return; }
   const r = await api('/api/team/summary'), acks = r.jdAcks || [];
@@ -3115,6 +3161,7 @@ async function teamHome(periodId) {
       ${r.teamSize ? `<div class="mh-facts"><span><b>${direct}</b> ${direct === 1 ? 'reports' : 'report'} to you directly</span>${r.teamSize > direct ? `<span><b>${r.teamSize}</b> below you in all</span>` : ''}</div>` : ''}
     </section>` : ''}
     ${closedNote(p)}
+    ${r.noJd ? `<section class="mh-notice" role="status"><span class="mh-notice-ic" aria-hidden="true">!</span><div><b>${plural(r.noJd, 'person', 'people')} in your team ${r.noJd === 1 ? 'needs' : 'need'} their JD picked.</b> The system is not sure which JD they belong to, so they have no KPIs and no scorecard yet. Pick it, or send them to HR.</div><a class="btn" href="#team/pickjd">See &amp; correct →</a></section>` : ''}
     ${guide.html}
     ${mgrFollow(r)}
     <div id="mgrIssues"></div>
@@ -5011,6 +5058,7 @@ function helpPage() {
       item(ICON.db, 'Set-up: where figures come from', "Confirm where each of your department's KPI figures come from. You do this once."),
     ]) + section('Each month, in order', [
       item(ICON.check, 'Overview', 'Your team at a glance for the month. <b>Your steps</b> at the top guide you in order — Set-up A and B once, then steps 1 to 3 every month: a finished step says <b>✓ Done</b>, and the step to do now is marked <b>Do this now</b> with its button. <b>Follow up</b> below it lists anything wrong — e.g. a JD with fewer than 3 or more than 5 KPIs, or weights not adding up to 100%. In November you only see a warning; <b>from December 2026</b> such a role is <b>locked</b>: you can\'t fill in its figures or scorecards until HR uploads a corrected JD on HR\'s JD template.'),
+      item(ICON.check, 'Pick a JD for my people', 'People in your team the system is <b>not sure</b> about: their job title is close to a JD in their department, but not the same. Pick their JD from their department\'s JDs and click <b>Save</b>: they get its KPIs and scorecard straight away. None fits? Pick <b>No JD fits — send to HR</b>. People not close to any JD in their department go to HR, not to you. You can change your pick until figures are entered on it; HR can always change it. <b>Download my errors (Excel)</b> there gives you everything wrong in your departments, the same file HR has.'),
       item(ICON.check, 'Team JDs', 'The JD of every role in your team, as HR uploaded it (only HR uploads JDs — tell HR if one is wrong), and who in your team has read and agreed to their JD. Everyone — you too — reads their own JD and clicks <b>I agree</b> when they sign in, and again whenever HR uploads a new version of it.'),
       item(ICON.check, 'Figures your people send you', 'Your people can send their own figures and evidence for each KPI (My figures &amp; evidence), at any time in the month. On <b>1. Sources of target, figures &amp; evidence</b> each such KPI shows what they sent: <b>✓ Approve</b> (their figures then count), <b>✎ Change &amp; approve</b> (type your own figures; they see what you changed) or <b>✕ Send back</b> with what to correct. <b>Follow up</b> on your Overview lists what is waiting for you.'),
       item(ICON.scale, '1. Sources of target, figures &amp; evidence', 'For each KPI, in order: <b>1.</b> the <b>source of the target</b> — the SOP, SLA or policy the JD names. If HR has not uploaded it yet, upload it there; it is read and checked (right version, the section, does it state the target), and every KPI that names it uses it. A scanned document can\'t be read: open it and say whether it states the target. The figure boxes stay locked until the source is in. A target set each period (e.g. the month\'s sales target) needs that month\'s source of target instead. <b>2.</b> type each person\'s figures. <b>3.</b> attach the evidence you took the figures from.'),
@@ -5304,7 +5352,7 @@ function routeIn() {
   const mg = h.match(/^manager(?:\/([^/]+))?(?:\/(figures|scores|targets))?(?:\/(\d+))?(?:\/role\/(\d+))?$/), dt = h.match(/^data(?:\/(month))?(?:\/(\d*))?(?:\/(\d*))?$/), sy = !!dt || h === 'systems';
   // a department manager opening another department's link goes to their own
   if (mg && mg[1] && ME.role === 'manager' && !ME.depts.includes(decodeURIComponent(mg[1])) && !(!mg[2] && (ME.jdDepts || []).includes(decodeURIComponent(mg[1])))) { location.replace('#manager'); return Promise.resolve(); }
-  const tm = h.match(/^team\/(figures|scores)(?:\/(\d+))?(?:\/(all))?(?:\/role\/(\d+))?$/), mi = h.match(/^mine(?:\/(\d+))?$/), th = h.match(/^team(?:\/(\d+))?$/), tj = h === 'team/jds';
+  const tm = h.match(/^team\/(figures|scores)(?:\/(\d+))?(?:\/(all))?(?:\/role\/(\d+))?$/), mi = h.match(/^mine(?:\/(\d+))?$/), th = h.match(/^team(?:\/(\d+))?$/), tj = h === 'team/jds', tp = h === 'team/pickjd';
   document.body.classList.toggle('mgr', !!mg || personal()); // the manager view hides the admin menu
   // a manager's or employee's sidebar, on every page they open (pages with their own heading light up the same item again)
   if (personal()) myNav(/^team\/jds/.test(h) ? 'jds' : mg && mg[1] ? `src:${decodeURIComponent(mg[1])}` : h === 'srcdocs' ? 'srcdocs' : /^team\/figures/.test(h) ? 'figures'
@@ -5325,7 +5373,7 @@ function routeIn() {
   rvBadge();
   document.querySelector('.side nav.nav a.on')?.scrollIntoView({ block: 'nearest' }); // the page you are on stays visible in a scrolled menu
   if (!document.body.classList.contains('mgr') || personal()) sideMonth();
-  const p = h === 'mine/figures' ? myFiguresPage() : tj ? teamJds() : th ? teamHome(+th[1] || null) : tm ? (tm[1] === 'scores' ? teamScores(+tm[2] || null, tm[3]) : teamFigures(+tm[2] || null, tm[3], +tm[4] || null)) : mi ? myCard(+mi[1] || null) : mg ? (mg[1] ? (mg[2] === 'scores' ? managerScores(decodeURIComponent(mg[1])) : managerPage(decodeURIComponent(mg[1]), mg[2], +mg[3] || null, +mg[4] || null)) : managerPick()) : m ? rolePage(+m[1])
+  const p = h === 'mine/figures' ? myFiguresPage() : tp ? pickJdPage() : tj ? teamJds() : th ? teamHome(+th[1] || null) : tm ? (tm[1] === 'scores' ? teamScores(+tm[2] || null, tm[3]) : teamFigures(+tm[2] || null, tm[3], +tm[4] || null)) : mi ? myCard(+mi[1] || null) : mg ? (mg[1] ? (mg[2] === 'scores' ? managerScores(decodeURIComponent(mg[1])) : managerPage(decodeURIComponent(mg[1]), mg[2], +mg[3] || null, +mg[4] || null)) : managerPick()) : m ? rolePage(+m[1])
     : mo ? monthPage(+mo[1] || null, +mo[2] || null) : c ? cardPage(+c[1], +c[2], +c[3]) : dt && dt[1] ? dataMonthPage(+dt[2] || null, +dt[3] || null) : sy ? systemsPage()
     : tmo ? thisMonthPage(+tmo[1] || null) : fgs ? figuresPage(+fgs[1] || null)
     : as ? allScores(+as[1] || null, as[2] ? decodeURIComponent(as[2]) : '') : cy ? cyclePage(cy[1], +cy[2] || null, cy[3] ? decodeURIComponent(cy[3]) : '') : rp ? reportsPage(rp[1], +rp[2] || null, rp[3] ? decodeURIComponent(rp[3]) : '') : td ? todoPage(td[1], +td[2] || null) : d ? deptPage(decodeURIComponent(d[1])) : h === 'depts' ? deptsPage() : pe ? peoplePage(pe[1]) : u ? usersPage(u[1]) : h === 'help' ? helpPage() : h === 'srcdocs' ? srcDocsPage() : h === 'revisions' ? revisionsPage() : home();

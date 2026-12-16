@@ -591,6 +591,8 @@ app.put('/api/scoring', wrap((req, res) => res.json(require('./lib/scoring').sav
 app.post('/api/month/calculate', wrap((req, res) => res.json(month.calculate(+req.body.period, +req.body.role))));
 app.put('/api/month/result', wrap((req, res) => { month.enter(+req.body.period, +req.body.employee, +req.body.measure, req.body); res.json({ ok: true }); }));
 app.post('/api/month/use-system', wrap((req, res) => res.json(month.useSystem(+req.body.period, +req.body.employee, +req.body.measure))));
+app.get('/api/team/jdpick', wrap((req, res) => res.json(require('./lib/jdpick').list(req.user))));
+app.post('/api/team/jdpick', wrap((req, res) => res.json(require('./lib/jdpick').pick(req.user, req.body.employee, req.body.role === 'notmine' || req.body.role === 'nofit' ? req.body.role : req.body.role ? +req.body.role : null))));
 app.get('/api/team/summary', wrap((req, res) => res.json(require('./lib/team').summary(req.user, req.query.period))));
 app.get('/api/month/tickets', wrap((req, res) => res.json(month.ticketsBehind(+req.query.period, +req.query.employee, +req.query.measure))));
 
