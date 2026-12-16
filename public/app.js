@@ -31,6 +31,7 @@ async function api(url, opts = {}) {
       await new Promise(ok => setTimeout(ok, 1500 * (i + 1))); }
   }
   const j = await r.json().catch(() => ({}));
+  if (!get && r.ok) followAt = 0; // something changed: the Follow up count is read again on the next page
   // signed out (or never signed in), or still on a temporary password: show that screen instead of an error
   if (j.codes !== undefined) CODES = !!j.codes;
   if (j.firstOpen !== undefined) FIRST_OPEN = !!j.firstOpen;
@@ -486,7 +487,7 @@ async function deptsPage() {
         <div class="nd-two"><b><b>2.</b> Add its roles</b>
           <div class="nd-way"><label class="btn small">${ICON.upload}Import its JDs (Word)<input type="file" id="ndFiles" accept=".docx" multiple hidden></label>
             <span class="muted">Choose all its JDs at once — each JD becomes a role, with its KPIs read straight away.</span></div>
-          <div class="nd-way"><span class="muted">or, no JD yet:</span><input id="ndRole" placeholder="Type a role, e.g. Systems Administrator" style="min-width:260px" maxlength="120"><button class="ghost small" id="ndRoleGo">Add this role</button></div>
+          <div class="nd-way"><span class="muted">or, no JD yet:</span><input id="ndRole" placeholder="Type a role, e.g. Systems Administrator" style="min-width:260px" maxlength="120"><button class="small" id="ndRoleGo">Add this role</button></div>
         </div>
       </div>
       <p class="muted">Next: the new department opens. A role added without a JD opens so you can type its KPIs in; its JD can be uploaded later on the role page.</p></section>
@@ -1032,7 +1033,7 @@ function kpiCard(k, manual) {
         ${k.measures.map(m => editing === m.id ? editRow(k, m) : viewRow(k, m)).join('') || '<tr><td colspan="7" class="muted">No measures.</td></tr>'}
       </table></div>
       <div class="foot row"><button class="ghost small" data-act="add" data-id="${k.id}">+ Add measure</button><button class="ghost small" data-act="resuggest" data-id="${k.id}">Suggest again</button>
-        ${manual ? `<button class="ghost small" data-act="kpiedit" data-id="${k.id}" style="margin-left:auto">Edit KPI</button><button class="ghost small" data-act="kpidel" data-id="${k.id}">Delete KPI</button>` : ''}</div>
+        ${manual ? `<button class="ghost small" data-act="kpiedit" data-id="${k.id}" style="margin-left:auto">Edit KPI</button><button class="ghost small danger" data-act="kpidel" data-id="${k.id}">Delete KPI</button>` : ''}</div>
     </details>
   </div>`;
 }
@@ -1079,7 +1080,7 @@ function measureForm(m) {
 }
 function editRow(k, m) {
   return `<tr class="editing"><td>${k.no}.${m.no}</td><td colspan="6">${measureForm(m)}<div class="row"><button class="small" data-act="save" data-id="${m.id}">Save</button><button class="small" data-act="saveagree" data-id="${m.id}">Save &amp; agree</button>
-    <button class="ghost small" data-act="cancel" data-id="${m.id}">Cancel</button><button class="ghost small" data-act="del" data-id="${m.id}" style="margin-left:auto">Delete measure</button></div></td></tr>`;
+    <button class="ghost small" data-act="cancel" data-id="${m.id}">Cancel</button><button class="ghost small danger" data-act="del" data-id="${m.id}" style="margin-left:auto">Delete measure</button></div></td></tr>`;
 }
 
 const RATIO_KINDS = ['percent', 'availability', 'average', 'trend']; // entered as a count and an out of
@@ -1257,7 +1258,7 @@ const personForm = (p, roleId, cols = 2) => {
 function peopleBlock(r) {
   return `<h2 id="people">People in this role <span class="muted">· ${r.people.length}</span></h2>
     <div class="wrap"><table>${r.people.map(p => editingPerson && editingPerson.id === p.id ? personForm(p, r.id) : `<tr><td><b>${esc(p.name)}</b>${p.staff_no ? ` <span class="muted">${esc(p.staff_no)}</span>` : ''}</td>
-      <td class="num"><div class="row nowrap" style="justify-content:flex-end"><button class="ghost small" data-pedit="${p.id}">Edit</button><button class="ghost small" data-rm="${p.id}">Remove from this role</button></div></td></tr>`).join('') ||'<tr><td class="muted">Nobody yet — add the first person below. Only people listed here are scored each month.</td></tr>'}</table></div>
+      <td class="num"><div class="row nowrap" style="justify-content:flex-end"><button class="ghost small" data-pedit="${p.id}">Edit</button><button class="ghost small danger" data-rm="${p.id}">Remove person</button></div></td></tr>`).join('') ||'<tr><td class="muted">Nobody yet — add the first person below. Only people listed here are scored each month.</td></tr>'}</table></div>
     <div class="row edit-only" style="margin-top:8px;align-items:end"><label class="field">Name${SYSTEMS ? ', exactly as in the helpdesk "Assigned to"' : ''}<input id="pName" style="min-width:300px"></label>
       <label class="field">Staff no. (optional)<input id="pNo"></label><button id="addPerson">Add person</button></div>`;
 }
@@ -1281,8 +1282,10 @@ function bindPersonEdit(roleId) {
     try { await api(`/api/employee/${$('#peSave').dataset.id}`, { method: 'PUT', body }); editingPerson = null; toast(!roleId || +body.role_id === roleId ? 'Saved' : 'Saved — moved to the other role'); route(); } catch (e) { fail(e); }
   };
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
-    if (!await ask(roleId ? 'Remove this person from the role? Their figures stay saved, but they will no longer be scored.' : 'Remove this person? Their figures stay saved, but they will no longer be scored. Importing the staff list again brings them back if they are on it.')) return;
-    try { await api(`/api/employee/${b.dataset.rm}`, { method: 'DELETE' }); toast(roleId ? 'Removed from the role' : 'Removed'); route(); } catch (e) { fail(e); }
+    // removing a person takes them off the staff list everywhere (not only this role): say so, and say where their team goes
+    if (!await ask('Remove this person from the staff list? They leave every page (their role, teams, follow-ups, reports). Their saved figures and scorecards stay. Anyone who reports to them will report to their manager instead, and their sign-in is switched off. Adding them again with the same staff no. brings them back.', { ok: 'Remove', danger: true })) return;
+    try { const r = await api(`/api/employee/${b.dataset.rm}`, { method: 'DELETE' });
+      toast(`${r.name || 'Person'} removed${r.moved && r.moved.length ? ` — ${plural(r.moved.length, 'person', 'people')} now report to ${r.to || 'nobody (no manager above them)'}` : ''}${r.accountOff ? '; their sign-in is off' : ''}`); route(); } catch (e) { fail(e); }
   });
 }
 
@@ -2060,7 +2063,7 @@ async function systemsPage() {
       ${SYSTEMS ? `<label>API access<select name="api_status">${r.apiStatus.map(a => `<option value="${a}"${a === s.api_status ? ' selected' : ''}>${esc(API_WORDS[a])}</option>`).join('')}</select></label>` : ''}
       <label style="grid-column:1/-1">Notes<textarea name="notes">${esc(s.notes)}</textarea></label></div>
       <div class="row"><button class="small" id="sSave" data-id="${s.id}">${s.id ? 'Save' : 'Add to the list'}</button><button class="ghost small" id="sCancel">Cancel</button>
-        ${s.id ? `<button class="ghost small" id="sDel" data-id="${s.id}" style="margin-left:auto">Remove from the list</button>` : ''}
+        ${s.id ? `<button class="ghost small danger" id="sDel" data-id="${s.id}" style="margin-left:auto">Remove from the list</button>` : ''}
         <span class="muted">Never put API keys or passwords here.</span></div>`; };
 
   $('#view').innerHTML = `
@@ -2241,7 +2244,7 @@ async function peoplePage(tab) {
       <td>${esc(p.designation) || '<span class="muted">—</span>'}</td><td>${esc(p.department) || '<span class="muted">—</span>'}</td>
       <td>${p.role_id ? `<a href="#role/${p.role_id}">${esc(p.role)}</a> <span class="muted">· ${esc(p.dept)}</span>` : '<span class="pill warn">No KPI role yet</span>'}</td>
       <td>${p.boss ? esc(p.boss) : '<span class="muted">—</span>'}${p.direct ? `<div class="muted">${plural(p.direct, 'person reports', 'people report')} to them</div>` : ''}</td>
-      <td class="num"><div class="row nowrap" style="justify-content:flex-end"><button class="ghost small" data-pedit="${p.id}">Edit</button><button class="ghost small" data-rm="${p.id}">Remove</button></div></td></tr>`).join('')
+      <td class="num"><div class="row nowrap" style="justify-content:flex-end"><button class="ghost small" data-pedit="${p.id}">Edit</button><button class="ghost small danger" data-rm="${p.id}">Remove</button></div></td></tr>`).join('')
       || '<tr><td colspan="8" class="muted">Nobody matches.</td></tr>';
     bindPersonEdit(null);
     $('#plist').querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { c.checked ? picked.add(+c.dataset.pick) : picked.delete(+c.dataset.pick); c.closest('tr').classList.toggle('picked', c.checked); drawBar(); });
@@ -2634,7 +2637,7 @@ async function managerPage(deptName, tab, periodId, roleId = null) {
   // "Change how it is worked out": the questions open in the card; saving sends it back to HR to check again
   document.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => {
     const id = +b.dataset.fix, m = r.kpis.flatMap(k => k.measures).find(x => x.id === id), box = document.querySelector(`.fix-form[data-for="${id}"]`);
-    box.innerHTML = `${measureForm(m)}<div class="row"><button class="small" data-send="${id}">Send back to HR</button><button class="ghost small" data-unfix="${id}">Cancel</button></div>`;
+    box.innerHTML = `${measureForm(m)}<div class="row"><button class="small danger" data-send="${id}">Send back to HR</button><button class="ghost small" data-unfix="${id}">Cancel</button></div>`;
     box.hidden = false; b.hidden = true;
     bindMeasureForm(box.querySelector('.mform'));
     box.querySelector('.mform input').focus();
@@ -3732,7 +3735,7 @@ async function srcDocsPage(dept = null) {
       <td>${d.version ? esc(d.version) : '<span class="muted">—</span>'}</td>
       <td>${named(d.kpis)}</td>
       <td class="num"><span class="muted">${esc(d.by || '')}<br>${esc(new Date(d.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}</span>
-        ${hr ? `<div class="row end"><button class="ghost small" data-sdedit="${d.id}">Edit</button><button class="ghost small" data-sddel="${d.id}">Remove</button></div>` : ''}</td></tr>`;
+        ${hr ? `<div class="row end"><button class="ghost small" data-sdedit="${d.id}">Edit</button><button class="ghost small danger" data-sddel="${d.id}">Remove</button></div>` : ''}</td></tr>`;
   const lead = 'The documents each department\'s targets come from — SOPs, SLAs, policies, the approved budget — and whether each one is uploaded. The JDs\' <b>Source of target</b> column names them (e.g. <b>IT SOP v1.8, section 3.1</b>). Upload each one <b>once</b>; the system reads it and checks that the section states the target.';
   $('#view').innerHTML = `${dept ? `<div class="mgr-intro"><h1>${esc(dept)}</h1>${mgrTabs(dept, 'targets')}<p class="lead">${lead}</p></div>`
       : ME.role === 'manager' ? myHead('Upload sources of target', 'srcdocs', lead) : pageHead('Upload sources of target', lead)}
@@ -5261,7 +5264,7 @@ function rvCard(x, d) {
     : x.status === 'pending' ? `Next: the ${esc(x.waiting.label)} approves (${esc(x.waiting.names || 'nobody named')}).`
     : x.status === 'approved' ? (x.it.at ? 'Next: put the approved JD into the system.' : 'Next: send the approved JD and the approval record to IT.') : '';
   const acts = [];
-  if (x.mine) acts.push(`<button data-rv-ok="${x.id}">${ICON.check}Approve as ${esc(x.waiting.label)}</button><button class="ghost" data-rv-back="${x.id}">Send back</button>`);
+  if (x.mine) acts.push(`<button data-rv-ok="${x.id}">${ICON.check}Approve as ${esc(x.waiting.label)}</button><button class="ghost danger" data-rv-back="${x.id}">Send back</button>`);
   if (H && ['draft', 'returned'].includes(x.status)) {
     acts.push(`<label class="btn${x.file && x.status === 'draft' ? ' ghost' : ''}">${ICON.upload}${x.file ? 'Upload a corrected JD' : 'Upload the revised JD'}<input type="file" accept=".docx" data-rv-file="${x.id}" hidden></label>`);
     if (x.file && x.status === 'draft') acts.push(`<span class="rv-skip">${[['owner', 'Process Owner'], ['hod', 'HOD']].map(([k, l]) => `<label><input type="checkbox" data-rv-skip="${k}"> ${l} does not apply</label>`).join('')}</span><button data-rv-send="${x.id}">Send for approval</button>`);
@@ -5301,7 +5304,7 @@ const rvSetupBox = s => {
     <div class="rv-set">
       <div class="rv-row"><b>Approval rule</b> <span class="pill ${s.on ? 'ok' : 'warn'}">${s.on ? 'On' : 'Off'}</span>${A ? `<button class="small${s.on ? ' ghost' : ''}" id="rvRule">${s.on ? 'Switch off' : 'Switch on'}</button>` : ''}
         <p class="muted">${s.on ? 'A role\'s JD and KPIs can only be changed through an approved revision request.' : 'Off: HR can still replace a JD straight away. Switch it on once every role has its new JD.'}${A ? '' : ' Only the administrator switches it.'}</p></div>
-      <div class="rv-row"><label class="field">IT's email: it gets the approved JD and the approval record<input id="rvIt" type="email" value="${esc(s.itEmail)}"${A ? '' : ' disabled'} placeholder="e.g. it@savannafibre.co.ke"></label>${A ? '<button class="small ghost" id="rvItGo">Save</button>' : ''}
+      <div class="rv-row"><label class="field">IT's email: it gets the approved JD and the approval record<input id="rvIt" type="email" value="${esc(s.itEmail)}"${A ? '' : ' disabled'} placeholder="e.g. it@savannafibre.co.ke"></label>${A ? '<button class="small" id="rvItGo">Save</button>' : ''}
         ${s.emailOn ? '' : '<p class="muted">Email is not set up on the server yet, so HR downloads the approved JD and the approval record and sends them to IT by hand.</p>'}</div>
       <div class="rv-row"><label class="field">CEO's account<select id="rvCeo"${A ? '' : ' disabled'}>${opts(s.ceo && s.ceo.chosen ? s.ceo.id : null)}</select></label>${s.ceo && !s.ceo.chosen ? `<span class="muted">Not picked, so the person at the top of the reporting line is used: <b>${esc(s.ceo.name)}</b>.</span>` : !s.ceo ? '<span class="pill bad">No CEO account</span>' : ''}</div>
       <div class="rv-row"><b>Auditor</b> ${s.auditors.length ? `${esc(s.auditors.map(a => a.name).join(', '))} <span class="muted">(any one of them approves)</span>` : '<span class="pill bad">No Auditor account</span> <span class="muted">The administrator adds one on Users &amp; access (role: Auditor).</span>'}</div>

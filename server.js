@@ -480,7 +480,7 @@ app.get('/api/depts/names', wrap((req, res) => res.json(db.prepare('SELECT name 
 app.post('/api/role/:id/move', wrap((req, res) => { const out = admin.moveRole(+req.params.id, req.body.dept); const scan = rescan(); if (!scan.error) people.linkNoRole(); res.json({ ...out, scan }); }));
 app.delete('/api/role/:id', wrap((req, res) => res.json(admin.removeRole(+req.params.id))));
 app.post('/api/removed/back', wrap((req, res) => { admin.bringBack(req.body); res.json(rescan()); }));
-app.delete('/api/employee/:id', wrap((req, res) => { db.prepare('UPDATE employees SET active = 0 WHERE id = ?').run(+req.params.id); res.json({ ok: true }); }));
+app.delete('/api/employee/:id', wrap((req, res) => res.json({ ok: true, ...admin.removePerson(+req.params.id) })));
 
 app.get('/api/month', wrap((req, res) => {
   const s = { ...month.scores(+req.query.period, +req.query.role), evidence: evidence.list(+req.query.period, +req.query.role) }, u = req.user;
