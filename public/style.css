@@ -1512,6 +1512,10 @@ details.sc-levels > summary { cursor: pointer; color: var(--orange-dark); font-w
 table.sc-matrix { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
 table.sc-matrix th, table.sc-matrix td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
 table.sc-matrix td:first-child { white-space: nowrap; }
+/* rules that apply to all ratings (under the level matrix): purple heading as on HR's template */
+table.sc-rules { margin-top: 10px; }
+table.sc-rules th { background: #6B2FA0; color: #fff; text-transform: uppercase; letter-spacing: .02em; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+table.sc-rules { table-layout: fixed; } table.sc-rules td:first-child { width: 22%; white-space: normal; } table.sc-rules td:last-child { width: 78%; }
 table.sc-matrix tr.on td { background: var(--orange-soft); outline: 2px solid var(--ink); outline-offset: -2px; }
 .sc-levels-print { margin: 0 0 12px; font-size: 11px; }
 .sc-levels-print table.sc-matrix { font-size: 10px; }

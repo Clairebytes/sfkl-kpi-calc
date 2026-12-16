@@ -587,7 +587,7 @@ app.delete('/api/targets/:id', wrap((req, res) => { targets.remove(+req.params.i
 // what each rating level means (the rating & reward matrix), for the hover text on every rating
 app.get('/api/levels', (req, res) => res.json(month.levelsOut()));
 // the five levels with their wording, and Not Rated (provisional); HR changes the wording on Scoring rules (lib/scoring.js)
-app.get('/api/levels/all', (req, res) => res.json({ levels: month.levelsOut(), nr: month.notRated() }));
+app.get('/api/levels/all', (req, res) => res.json({ levels: month.levelsOut(), nr: month.notRated(), rules: require('./lib/scoring').RULES }));
 app.get('/api/levels/info', (req, res) => res.json(require('./lib/scoring').getInfo()));
 app.put('/api/levels/info', wrap((req, res) => res.json(require('./lib/scoring').saveInfo(req.body || {}))));
 // scoring rules: the rating bands and the cap (lib/scoring.js) — they count for months still open

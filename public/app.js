@@ -80,8 +80,9 @@ const ICON = Object.fromEntries(Object.entries({
 }).map(([k, d]) => [k, `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`]));
 // the five SFKL performance levels, always shown with their words (not by colour alone)
 // hovering shows what the level means (the rating & reward matrix on the appraisal scorecard: /api/levels)
-let RATING_INFO = [], RATING_NR = null; // RATING_NR: Not Rated (a provisional scorecard), worded by HR like the levels
-const loadLevels = () => api('/api/levels/all').then(x => { RATING_INFO = x.levels; RATING_NR = x.nr; });
+let RATING_INFO = [], RATING_NR = null, RATING_RULES = []; // RATING_NR: Not Rated (a provisional scorecard), worded by HR like the levels; RATING_RULES: rules that apply to all ratings
+const loadLevels = () => api('/api/levels/all').then(x => { RATING_INFO = x.levels; RATING_NR = x.nr; RATING_RULES = x.rules || []; });
+const rulesTable = () => RATING_RULES.length ? `<table class="sc-matrix sc-rules"><colgroup><col style="width:22%"><col></colgroup><tr><th colspan="2">Rules that apply to all ratings</th></tr>${RATING_RULES.map(r => `<tr><td><b>${esc(r.title)}</b></td><td>${esc(r.text)}</td></tr>`).join('')}</table>` : '';
 // the most one KPI can score, as a % of its weight (Users & access → Scoring rules; lib/scoring.js)
 let SCORE_CAP = 100;
 const capWords = c => (c || SCORE_CAP) > 100 ? `up to ${c || SCORE_CAP}% above the target` : 'max 100%';
@@ -98,8 +99,8 @@ function levelsKey(levels, rating, nr = RATING_NR) {
   const table = `<table class="sc-matrix"><tr><th>Level and score</th><th>Classification</th><th>Performance definition and standards</th><th>Merit eligibility</th><th>Mandatory governance and career action</th></tr>${rows}</table>`;
   return `<table class="sc-scale" aria-label="SFKL rating scale"><tr>${levels.map(l => `<td class="${on(l) ? 'on' : ''}" title="${esc(levelTip(l.level) || l.meaning || '')}"><span class="rate r${l.level}">L${l.level}</span> ${esc(l.label)}<small>${esc(l.range || `${l.min}${l.level === 5 ? ' and above' : '+'}`)}</small></td>`).join('')}</tr></table>
     ${levels.some(l => l.meaning) ? `<details class="sc-levels noprint"><summary>What each level (L1 – L5) means — see more</summary>
-      <p class="muted">The Savanna Fibre 5-point performance rating &amp; reward matrix. ${rating ? `This scorecard is <b>Level ${rating.level}</b>, highlighted below.` : 'A level is given once the scorecard is final.'}</p>${table}</details>
-    <div class="print-only sc-levels-print"><b>Savanna Fibre 5-point performance rating &amp; reward matrix</b>${table}</div>` : ''}`;
+      <p class="muted">The Savanna Fibre 5-point performance rating &amp; reward matrix. ${rating ? `This scorecard is <b>Level ${rating.level}</b>, highlighted below.` : 'A level is given once the scorecard is final.'}</p>${table}${rulesTable()}</details>
+    <div class="print-only sc-levels-print"><b>Savanna Fibre 5-point performance rating &amp; reward matrix</b>${table}${rulesTable()}</div>` : ''}`;
 }
 const fail = e => e.quiet || toast(/Failed to fetch|NetworkError|Load failed/.test(e.message) ? 'The KPI system is not responding. Check it is running, then try again.' : e.message, true);
 
