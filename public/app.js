@@ -144,12 +144,18 @@ function bindCardFilter() {
 }
 const pageHead = (title, lead, right = '') => `<div class="page-head"><div><h1>${title}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</div>${right}</div>`;
 // Rename / Remove buttons for a department or role; Rename opens a box with the current name in it
-const manageBar = ({ rename, what }) => `<div class="manage">
+const manageBar = ({ rename, what, move }) => `<div class="manage">
+  ${move ? `<button class="ghost small" data-m="mv">Move to another department</button>
+    <span class="mvbox" hidden><select aria-label="Department to move this JD to"><option value="">— Pick the department —</option>${move.map(d => `<option>${esc(d)}</option>`).join('')}</select><button class="small" data-m="mvsave">Move</button><button class="ghost small" data-m="mvx">Cancel</button></span>` : ''}
   ${rename != null ? `<button class="ghost small" data-m="ren">Rename</button>
     <span class="renbox" hidden><input value="${esc(rename)}" aria-label="New ${what} name"><button class="small" data-m="save">Save</button><button class="ghost small" data-m="x">Cancel</button></span>` : ''}
   <button class="ghost small danger" data-m="del">Remove ${what}</button></div>`;
-function bindManage({ onRename, onRemove }) {
+function bindManage({ onRename, onRemove, onMove }) {
   const bar = $('.manage'); if (!bar) return;
+  const mv = bar.querySelector('.mvbox');
+  if (mv) { const b = bar.querySelector('[data-m="mv"]'), sel = mv.querySelector('select'), tog = on => { mv.hidden = !on; b.hidden = on; };
+    b.onclick = () => tog(true); bar.querySelector('[data-m="mvx"]').onclick = () => tog(false);
+    bar.querySelector('[data-m="mvsave"]').onclick = async () => { if (!sel.value) { toast('Pick the department first.', true); return; } try { await onMove(sel.value); } catch (e) { fail(e); } }; }
   const box = bar.querySelector('.renbox'), btns = [...bar.querySelectorAll('[data-m="ren"],[data-m="del"]')];
   const show = on => { if (!box) return; box.hidden = !on; btns.forEach(b => { b.hidden = on; }); if (on) box.querySelector('input').select(); };
   const save = async () => { try { await onRename(box.querySelector('input').value.trim()); } catch (e) { fail(e); } };
@@ -817,7 +823,7 @@ async function rolePage(id) {
       <div class="row">${r.manual ? '<button id="jumpAdd">+ Add a KPI</button>' : `<a class="btn ghost hr-only" href="/api/role/${r.id}/jd">${ICON.download}Download the JD</a>`}
         <label class="btn ghost hr-only">${ICON.upload}${r.manual ? 'Upload its JD' : 'Replace the JD'}<input type="file" id="jdNew" accept=".docx" hidden></label>
         <a class="btn ghost" href="#month//${r.id}">Monthly scores →</a></div></div>
-    ${manageBar({ rename: r.manual ? r.name : null, what: 'role' })}
+    ${manageBar({ rename: r.manual ? r.name : null, what: 'role', move: can.hr() ? (await api('/api/depts/names').catch(() => [])).filter(n => n !== r.dept) : null })}
     ${jdSwap && jdSwap.roleId === r.id ? swapPanel(r, jdSwap) : ''}
     ${missing.length ? `<div class="hint bad"><b>KPI set-up incomplete:</b> ${missing.join('; ')}. Scores for this role are not final until this is fixed.</div>` : ''}
     <div class="checklist">
@@ -840,6 +846,9 @@ async function rolePage(id) {
   if ($('#jdAcks')) drawAcks();
   bindManage({
     onRename: async to => { await api(`/api/role/${r.id}`, { method: 'PUT', body: { name: to } }); toast('Role renamed'); route(); },
+    onMove: async to => {
+      if (!await ask(`Move ${r.name} to ${to}?\n\nIts JD file moves to ${to}'s folder. Everyone on it stays on it, with their KPIs, figures, sources of target and "I agree" answers.`)) return;
+      await api(`/api/role/${r.id}/move`, { method: 'POST', body: { dept: to } }); toast(`${r.name} is now in ${to}`); route(); },
     onRemove: async () => {
       const c = await api(`/api/role/${r.id}/counts`);
       if (!await ask(`Remove the role "${r.name}"?\n\nThis also removes ${whatGoes(c)}.${r.manual ? '' : `\n\n${JD_KEEP.replace('Its JD files stay', 'Its JD file stays')}`}`)) return;
