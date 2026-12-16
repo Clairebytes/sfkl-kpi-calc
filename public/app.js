@@ -162,7 +162,7 @@ function bindManage({ onRename, onRemove }) {
 // what is removed along with a department or role, in words
 // the people in a removed role are kept: they stay on the staff list with no KPI role until they are put on another
 const whatGoes = c => [c.roles > 1 && plural(c.roles, 'role'), plural(c.kpis, 'KPI'), plural(c.figures, 'monthly figure')].filter(Boolean).join(', ') +
-  (c.people ? `.\n\n${plural(c.people, 'person', 'people')} in it ${c.people === 1 ? 'stays' : 'stay'} on the staff list with no role — put ${c.people === 1 ? 'them' : 'them'} on another role on Staff & reporting lines` : '');
+  (c.people ? `.\n\n${plural(c.people, 'person', 'people')} in it ${c.people === 1 ? 'stays' : 'stay'} on the staff list, and the system remembers ${c.people === 1 ? 'their' : 'each person\'s'} role. When a JD with the same role name is uploaded again, ${c.people === 1 ? 'they go' : 'they all go'} straight back on it — nobody has to be linked again by hand` : '');
 const JD_KEEP = 'Its JD files stay in the folder but are no longer read. You can bring it back on Departments & KPIs, but its agreed calculations and figures will not come back.';
 // the reporting month is already in the top bar, and each page that can change month has its own Month box — so pages no longer repeat it
 const monthChip = () => '';
