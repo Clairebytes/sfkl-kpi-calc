@@ -662,6 +662,9 @@ app.put('/api/kpi/:id/basis', wrap((req, res) => res.json(cycle.setBasis(+req.pa
 app.get('/api/cycle/month/:period', wrap((req, res) => res.json(cycle.monthOf(+req.params.period))));
 // review comments on one person's scorecard: A by the employee, B–D by their line manager (who may do which: lib/auth.js)
 app.get('/api/comments/:period/:employee', wrap((req, res) => res.json({ comments: review.get(+req.params.period, +req.params.employee), recs: review.RECS,
+  // HR's calibration: its choices, the score and level worked out from the figures, and the level bands (lib/review.js)
+  statuses: review.STATUSES, actions: review.ACTIONS, breachLevel: review.BREACH_LEVEL, worked: (() => { try { return review.worked({ id: +req.params.period }, +req.params.employee); } catch { return null; } })(),
+  bands: require('./lib/scoring').ranges(require('./lib/scoring').levels()),
   // what the person looking may write: their own A, or B–D as the line manager (checked again when they save)
   may: { self: auth.mayComment(req.user, req.params.employee, 'employee'), manager: auth.mayComment(req.user, req.params.employee, 'manager'), hod: auth.mayComment(req.user, req.params.employee, 'hod') },
   // who writes D (the line manager's own manager), by name, so everyone sees who it is waiting for
