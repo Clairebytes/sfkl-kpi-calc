@@ -379,13 +379,13 @@ app.get('/api/jdacks/outstanding', wrap((req, res) => res.json(jdack.outstanding
 
 // what is wrong in each department, for HR to send to that department (lib/issues.js): the list, and an Excel file
 // A line manager (HOD) sees and downloads their own departments' only (auth.deptScope), and the rows themselves on their Overview.
-app.get('/api/issues', wrap((req, res) => res.json(require('./lib/issues').summary(auth.deptScope(req.user)))));
-app.get('/api/issues/rows', wrap((req, res) => res.json(require('./lib/issues').build(auth.deptScope(req.user)))));
+app.get('/api/issues', wrap((req, res) => res.json(require('./lib/issues').summary(auth.viewScope(req.user)))));
+app.get('/api/issues/rows', wrap((req, res) => res.json(require('./lib/issues').build(auth.viewScope(req.user)))));
 app.get('/api/issues/xlsx', async (req, res) => {
   try {
-    const dept = req.query.dept ? String(req.query.dept) : '', inScope = auth.deptScope(req.user);
+    const dept = req.query.dept ? String(req.query.dept) : '', inScope = auth.deptScope(req.user), scope = auth.viewScope(req.user);
     if (dept && inScope && !inScope(dept)) return res.status(403).send('That department is not one of yours.');
-    const buf = await require('./lib/issues').workbook(dept, inScope);
+    const buf = await require('./lib/issues').workbook(dept, scope);
     const name = `${dept ? `${dept} - ` : inScope ? 'My departments - ' : 'All departments - '}KPI system errors ${new Date().toISOString().slice(0, 10)}.xlsx`.replace(/[^\w .&()-]/g, '');
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
@@ -538,9 +538,11 @@ app.get('/api/srcdocs', wrap((req, res) => {
   if (inScope) {
     const all = db.prepare('SELECT name FROM departments ORDER BY name').all().map(d => d.name);
     out.depts = [...new Set([...(out.depts || []), ...all, ...out.docs.map(d => d.dept).filter(Boolean)])].filter(inScope).sort();
-    out.kpis = out.kpis.filter(k => inScope(k.dept));
-    out.roles = (out.roles || []).filter(r => inScope(r.dept));
-    out.missing = out.missing.map(m => ({ ...m, kpis: m.kpis.filter(k => inScope(k.dept)) })).filter(m => m.kpis.length);
+    // KPIs and roles: the whole department they head, elsewhere only their own people's roles (16 Dec 2026)
+    const vs = auth.viewScope(u), kOk = k => inScope(k.dept) && (vs.dept(k.dept) || vs.role(k.role_id ?? k.roleId));
+    out.kpis = out.kpis.filter(kOk);
+    out.roles = (out.roles || []).filter(r => inScope(r.dept) && (vs.dept(r.dept) || vs.role(r.id)));
+    out.missing = out.missing.map(m => ({ ...m, kpis: m.kpis.filter(kOk) })).filter(m => m.kpis.length);
     out.docs = out.docs.filter(d => d.dept ? inScope(d.dept) : !d.kpis.length || d.kpis.some(k => inScope(k.dept))).map(d => ({ ...d, kpis: d.kpis.filter(k => inScope(k.dept)) }));
   }
   // a line manager: the roles their own team is in are marked, so the page shows just those (department managers see the whole department)
@@ -704,7 +706,7 @@ app.get('/api/manager/:dept', wrap((req, res) => {
   let kpis = sources.kpiRows(req.params.dept);
   if (!kpis.length) throw new Error(`There is no department called "${req.params.dept}", or it has no KPIs yet.`);
   // a line manager HR did not give this department to: only the roles their own team is in
-  const u = req.user, limited = u.role === 'manager' && !(u.depts || []).includes(kpis[0].dept);
+  const u = req.user, limited = u.role === 'manager' && ![...(u.depts || []), ...(u.hodDepts || [])].includes(kpis[0].dept);
   if (limited) {
     const ids = JSON.stringify(u.team || []), inTeam = new Set(db.prepare('SELECT DISTINCT role_id FROM employees WHERE active = 1 AND id IN (SELECT value FROM json_each(?))').all(ids).map(r => r.role_id));
     kpis = kpis.filter(k => inTeam.has(k.role_id));
