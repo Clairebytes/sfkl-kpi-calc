@@ -283,13 +283,16 @@ async function deptErrors(el) {
   const list = await api('/api/issues/rows');
   if (!list.length) { el.innerHTML = ''; return; }
   const n = list.reduce((a, d) => a + d.rows.length, 0), locked = list.reduce((a, d) => a + d.rows.filter(x => x.locked && /^Figures locked|^Locked/.test(x.locked)).length, 0);
+  // many departments (the CEO: 14, 434 lines): one closed line with the counts until opened (17 Dec 2026)
+  const many = list.length > 3;
   el.innerHTML = `<section class="card iss-box mgr-iss" aria-labelledby="miH"><div class="section-head"><h3 id="miH">Errors to fix in your department${list.length > 1 ? 's' : ''} <span class="count">${n}</span></h3>
       <span class="sh-right">${locked ? `<span class="pill bad">${plural(locked, 'item')} keeping figures locked</span>` : ''}<a class="btn ghost small" href="${issuesHref('')}">${ICON.download}Excel</a></span></div>
     <p class="muted">What is wrong in your department's JDs and set-up — the same list HR has. Each line says what to do; most are fixed by sending HR a corrected JD or the missing document.</p>
+    ${many ? `<details class="iss-all"><summary>Show them, department by department (${list.length} departments)</summary>` : ''}
     ${list.map(d => `<details class="iss-dept"${list.length === 1 ? ' open' : ''}><summary><b>${esc(d.dept)}</b> <span class="count">${d.rows.length}</span></summary>
       <div class="wrap"><table class="iss-t"><tr><th>Role</th><th>What is wrong</th><th>What to do</th></tr>
         ${d.rows.map(x => `<tr><td><b>${esc(x.role)}</b>${x.kpi ? `<div class="muted">${esc(x.kpi)}</div>` : ''}<div><span class="pill ${x.locked ? 'bad' : 'warn'}">${esc(x.kind)}</span></div></td>
-          <td>${esc(x.problem)}${x.locked ? `<div class="iss-lock">🔒 ${esc(x.locked)}</div>` : ''}</td><td>${esc(x.fix)}</td></tr>`).join('')}</table></div></details>`).join('')}</section>`;
+          <td>${esc(x.problem)}${x.locked ? `<div class="iss-lock">🔒 ${esc(x.locked)}</div>` : ''}</td><td>${esc(x.fix)}</td></tr>`).join('')}</table></div></details>`).join('')}${many ? '</details>' : ''}</section>`;
 }
 // the administrator's System panel: accounts and sign-in, from Users & access, and the latest activity
 async function adminSystem(el) {
@@ -2716,12 +2719,16 @@ async function teamFigures(periodId, who, roleId = null) {
   const one = roleId ? rs.find(r => r.id === roleId) : null;
   const order = 'Click a role, then work down each KPI: <b>1</b> source of target → <b>2</b> figures → <b>3</b> evidence.';
   const lead = all ? `Each month, for the ${plural(ME.team.length, 'person', 'people')} below you in the reporting line. ${order} When someone sends their own figures (My figures &amp; evidence), approve, change or send them back on that KPI. Your own figures go to your manager.`
-    : `The ${plural(direct.length, 'person', 'people')} who report straight to you. ${order} For the others below you, pick <b>Everyone below you</b>.`;
+    : `The ${plural(direct.length, 'person', 'people')} who ${direct.length === 1 ? 'reports' : 'report'} straight to you. ${order} For the others below you, pick <b>Everyone below you</b>.`;
   const show = split ? whoSwitch(`#team/figures/${periodId || ''}${one ? `/role/${one.id}` : ''}`, `#team/figures/${periodId || ''}/all${one ? `/role/${one.id}` : ''}`, all, 'Whose figures to show') : '';
+  // own figures people sent, still to answer: the box at the top (on the list of roles) and a pill on each role's row
+  const openP = periods.find(p => p.id === periodId), appr = openP && !openP.closed && rs.length ? await api(`/api/team/approvals?period=${periodId}`).catch(() => []) : [];
+  const apprRole = new Map(); for (const x of appr) if (all || x.direct) apprRole.set(x.roleId, (apprRole.get(x.roleId) || 0) + x.kpis.length);
   $('#view').innerHTML = `${myHead('Sources of target, figures &amp; evidence', 'figures', lead)}
     ${!periods.length ? '<div class="card">HR has not opened a month yet.</div>' : !rs.length ? `<div class="card">${all ? 'Nobody below you has a KPI role yet. Ask HR.' : 'Nobody who reports straight to you has a KPI role yet. Ask HR, or pick <b>Everyone below you</b>.'}</div>`
       : `<div class="card filters scope-bar"><label class="field">Month<select id="mP">${periods.map(p => `<option value="${p.id}"${p.id === periodId ? ' selected' : ''}>${esc(p.label)}${p.closed ? " · closed" : ""}</option>`).join('')}</select></label>${show}</div>
       ${closedNote(periods.find(p => p.id === periodId))}
+      ${one ? '' : approvalsBox(appr, periodId)}
       <div class="fig-tabs" role="tablist" aria-label="Which KPIs to show">${FIG_TABS.map(([t, label, hint]) =>
         `<button type="button" class="link ftab" role="tab" data-ftab="${t}" aria-selected="${figTab === t}" title="${hint}">${label} <span class="n" data-fcount="${t}">…</span></button>`).join('')}</div>
       ${one ? `<div class="row fr-back"><a class="btn ghost small" href="${base}">← All roles</a>
@@ -2758,7 +2765,8 @@ async function teamFigures(periodId, who, roleId = null) {
       const miss = document.querySelector(`[data-miss="${el.dataset.collect}"]`);
       sum.innerHTML = !kpis ? '<span class="muted">Nothing to fill in</span>' : `<span class="rs-prog"><span><b>${d.done} of ${kpis}</b> KPIs done</span>${bar(+d.done, kpis)}</span>`;
       if (one && $('#tfNext')) $('#tfNext').innerHTML = kpis && !+d.pending ? `<div class="hint good cm-next">✓ All figures and evidence are in for ${esc(one.name)}. <b>Next: write your comments B and C</b> (read their self-reflection, A, if they have written it). <a class="btn small" href="#team/scores/${periodId}" data-stabgo="pending">Write comments →</a></div>` : '';
-      if (miss) miss.innerHTML = !kpis ? '' : d.locked ? '<span class="pill bad">🔒 Locked — the JD needs 3 to 5 KPIs adding up to 100%</span>' : `${+d.targets ? `<span class="pill bad">${plural(+d.targets, 'KPI')} — source of target missing</span>` : ''}${+d.figures ? `<span class="pill warn">${plural(+d.figures, 'KPI')} — figures missing</span>` : ''}${+d.evidence ? `<span class="pill ev-miss">${plural(+d.evidence, 'KPI')} — evidence missing</span>` : ''}${!+d.pending ? '<span class="pill ok">✓ All done</span>' : ''}`;
+      const sent = apprRole.get(+el.dataset.collect) || 0; // KPIs their people sent themselves, waiting for an answer
+      if (miss) miss.innerHTML = !kpis ? '' : d.locked ? '<span class="pill bad">🔒 Locked — the JD needs 3 to 5 KPIs adding up to 100%</span>' : `${sent ? `<span class="pill info">📝 ${plural(sent, 'KPI')} sent — waiting for your approval</span>` : ''}${+d.targets ? `<span class="pill bad">${plural(+d.targets, 'KPI')} — source of target missing</span>` : ''}${+d.figures ? `<span class="pill warn">${plural(+d.figures, 'KPI')} — figures missing</span>` : ''}${+d.evidence ? `<span class="pill ev-miss">${plural(+d.evidence, 'KPI')} — evidence missing</span>` : ''}${!+d.pending ? '<span class="pill ok">✓ All done</span>' : ''}`;
     }
   };
   document.querySelectorAll('[data-ftab]').forEach(b => b.onclick = () => {
@@ -2848,7 +2856,25 @@ function mgrFollowItems(r) {
   return { bad, todo, n: bad.length + todo.length };
 }
 // the box itself, at the top of the Overview (as on HR's Overview)
-const mgrFollow = r => followBox(mgrFollowItems(r), r.period ? esc(r.period.label) : '');
+const mgrFollow = r => followBox(mgrFollowItems(r), r.period ? esc(r.period.label) : '', 'you', { fold: teamSplit() });
+// "Waiting for your approval" (17 Dec 2026, asked for the CEO): everyone below this manager who sent their own figures that
+// nobody has answered yet, one line each. Their direct reports first (theirs to approve); people further down wait for their
+// own line manager and are folded away (anyone above may approve them too). GET /api/team/approvals; list = its answer.
+function approvalsBox(list, periodId) {
+  if (!list || !list.length) return '';
+  const mine = list.filter(x => x.direct), rest = list.filter(x => !x.direct);
+  const day = at => at ? esc(fmtDay(at)) : '';
+  const go = x => `#team/figures/${periodId}${teamSplit() && !x.direct ? '/all' : ''}/role/${x.roleId}`;
+  const rows = (l, boss) => `<div class="wrap"><table class="appr-t"><tr><th>Person</th><th>KPI role</th><th>KPIs sent</th><th>Sent</th>${boss ? '<th>Line manager</th>' : ''}<th></th></tr>
+    ${l.map(x => `<tr><td><b>${esc(x.name)}</b>${x.staff_no ? `<div class="muted">${esc(x.staff_no)}</div>` : ''}</td><td>${esc(x.role || '')}</td>
+      <td><b>${x.kpis.length} of ${x.of}</b><div class="muted">${x.kpis.map(k => `KPI ${k.no} ${esc(k.name)}`).join('<br>')}</div></td><td class="muted">${day(x.sent)}</td>
+      ${boss ? `<td>${esc(x.boss || '')}</td>` : ''}<td class="num"><a class="btn small${x.direct ? '' : ' ghost'}" href="${go(x)}" data-figtab="pending">${x.direct ? 'Check &amp; approve →' : 'Open →'}</a></td></tr>`).join('')}</table></div>`;
+  return `<section class="card appr-box${mine.length ? ' has-mine' : ''}" aria-labelledby="apH"><div class="section-head"><h2 id="apH">📝 Waiting for your approval <span class="count">${mine.length}</span></h2></div>
+    ${mine.length ? `<p class="muted">${plural(mine.length, 'person', 'people')} who ${mine.length === 1 ? 'reports' : 'report'} to you sent their own figures and evidence. Open each one, check the figures and the documents, then <b>approve</b>, <b>change &amp; approve</b> or <b>send back</b> with a reason. A figure counts on their scorecard only once it is approved.</p>${rows(mine)}`
+      : '<p class="muted">✓ Nobody who reports straight to you is waiting for an answer.</p>'}
+    ${rest.length ? `<details class="appr-more"><summary>Further down: ${plural(rest.length, 'person', 'people')} waiting for their own line manager <span class="count">${rest.reduce((a, x) => a + x.kpis.length, 0)} KPIs</span></summary>
+      <p class="muted">Their line manager approves these. You can approve them too if you need to.</p>${rows(rest, true)}</details>` : ''}</section>`;
+}
 // HR and the administrator: the same Follow up as a line manager's, for every department — what is wrong in the JDs and in the
 // sources of target (errors), and the source documents the JDs name that nobody has uploaded yet. This month's figures,
 // evidence, comments and signatures are on the Dashboard's cards just below, so they are not repeated here.
@@ -2910,11 +2936,18 @@ function hrFollowItems(pre, acks, sum) {
   return { bad, todo, n: bad.length + todo.length };
 }
 // the Follow up box (a line manager's Overview, HR's and the administrator's Dashboard): errors to fix, then what is still to do
-function followBox(f, lbl, who = 'you') {
+// fold: a manager with people further down (17 Dec 2026: the CEO's Overview was 100+ lines long) — each list shows its first
+// FOLD_AT lines, the rest behind "Show the other N"
+const FOLD_AT = 5;
+function followBox(f, lbl, who = 'you', { fold = false } = {}) {
   if (!f.n) return `<section class="follow-ok" aria-label="Follow up"><span class="pill ok">✓ Nothing to follow up</span> <span class="muted">Nothing is wrong and nothing is waiting for ${who}${lbl ? ` for ${lbl}` : ''}.</span></section>`;
   const row = x => `<tr><td><b>${esc(x.where)}</b>${x.sub ? `<div class="muted">${esc(x.sub)}</div>` : ''}</td><td>${x.what}${x.note ? ` <span class="muted">· ${x.note}</span>` : ''}</td>
     <td class="num">${x.go ? `<a class="btn ghost small" href="${x.go[0]}"${x.go[2] ? ` data-figtab="${x.go[2]}"` : ''}${x.go[3] ? ` data-stabgo="${x.go[3]}"` : ''}>${x.go[1]}</a>` : ''}</td></tr>`;
-  const table = (list, head) => `<div class="wrap"><table><tr><th>${head}</th><th>What to do</th><th></th></tr>${list.map(row).join('')}</table></div>`;
+  const head0 = h => `<tr><th>${h}</th><th>What to do</th><th></th></tr>`;
+  const table = (list, head) => fold && list.length > FOLD_AT + 1
+    ? `<div class="wrap"><table>${head0(head)}${list.slice(0, FOLD_AT).map(row).join('')}</table></div>
+      <details class="fu-more"><summary>Show the other ${list.length - FOLD_AT}</summary><div class="wrap"><table>${head0(head)}${list.slice(FOLD_AT).map(row).join('')}</table></div></details>`
+    : `<div class="wrap"><table>${head0(head)}${list.map(row).join('')}</table></div>`;
   return `<section class="follow-urgent" id="mgrFollow" aria-labelledby="fuH">
     <div class="fu-head"><h2 id="fuH"><span class="fu-flag" aria-hidden="true">!</span>Follow up <span class="count">${f.n}</span></h2>${f.bad.length ? `<span class="pill bad">${plural(f.bad.length, 'error')} to fix</span>` : ''}${f.todo.length ? `<span class="pill warn">${f.todo.length} still to do</span>` : ''}</div>
     ${f.bad.length ? `<h3 class="follow-h">Errors to fix <span class="count">${f.bad.length}</span></h3><p class="muted">Something is wrong and has to be corrected — until then the KPIs it touches cannot be scored.</p>${table(f.bad, 'Role or department')}` : ''}
@@ -3120,6 +3153,8 @@ async function teamJds() {
 }
 async function teamHome(periodId) {
   const r = await api(`/api/team/summary${periodId ? `?period=${periodId}` : ''}`), p = r.period, lbl = p ? esc(p.label) : '';
+  // people below who sent their own figures, waiting for an answer (only while the month is open)
+  const appr = p && !p.closed && r.teamSize ? await api(`/api/team/approvals?period=${p.id}`).catch(() => []) : [];
   const f = r.figures, k = r.kpis, c = r.cards, missing = f.expected - f.in, kpiCount = k.done + k.evidence + k.missing;
   const setup = r.depts.reduce((a, d) => ({ unsourced: a.unsourced + d.unsourced, notAgreed: a.notAgreed + d.notAgreed }), { unsourced: 0, notAgreed: 0 });
   const dept = r.depts.find(d => d.notAgreed) || r.depts.find(d => d.unsourced) || r.depts[0], deptHash = dept ? `#manager/${encodeURIComponent(dept.name)}` : '';
@@ -3175,6 +3210,7 @@ async function teamHome(periodId) {
     </section>` : ''}
     ${closedNote(p)}
     ${r.noJd ? `<section class="mh-notice" role="status"><span class="mh-notice-ic" aria-hidden="true">!</span><div><b>${plural(r.noJd, 'person', 'people')} in your team ${r.noJd === 1 ? 'needs' : 'need'} their JD picked.</b> The system is not sure which JD they belong to, so they have no KPIs and no scorecard yet. Pick it, or send them to HR.</div><a class="btn" href="#team/pickjd">See &amp; correct →</a></section>` : ''}
+    ${approvalsBox(appr, p && p.id)}
     ${guide.html}
     ${mgrFollow(r)}
     <div id="mgrIssues"></div>
@@ -3210,7 +3246,8 @@ async function teamHome(periodId) {
       <p class="muted mh-tip">Everyone is listed under the person they report to; click ▾ to fold away the people below someone. Points are out of the KPI weight that has figures so far; a scorecard is final when every KPI has a figure.</p>` : ''}
   </div>`;
   // folding: a row is out of sight while anyone above it is folded (separate from the card filters, which use hidden)
-  const folded = new Set();
+  // a big team (17 Dec 2026: the CEO had 309 rows) opens folded to the people who report straight to them
+  const folded = new Set(deep && r.people.length > 40 ? r.people.filter(x => x.level <= 1 && x.reports).map(x => String(x.id)) : []);
   const refold = () => {
     document.querySelectorAll('tr[data-anc]').forEach(tr => tr.classList.toggle('tree-hidden', tr.dataset.anc.split(' ').some(id => folded.has(id))));
     document.querySelectorAll('[data-tree]').forEach(b => { const on = !folded.has(b.dataset.tree); b.setAttribute('aria-expanded', on); b.textContent = on ? '▾' : '▸'; });
@@ -3221,6 +3258,7 @@ async function teamHome(periodId) {
     if (folded.size) folded.clear(); else r.people.filter(x => x.level <= 1 && x.reports).forEach(x => folded.add(String(x.id)));
     refold();
   };
+  refold();
   if ($('#thP')) $('#thP').onchange = e => { location.hash = `team/${e.target.value}`; };
   followBadge(mgrFollowItems(r));
   bindCardFilter();
@@ -3298,7 +3336,7 @@ async function teamScores(periodId, who) {
   const ppl = sets.flatMap(s => s.people), final = ppl.filter(p => p.rating).length;
   const gaps = sets.reduce((a, s) => a + s.people.reduce((b, p) => b + s.kpis.reduce((c, k) => c + k.measures.filter(m => !p.results[m.id]).length, 0), 0), 0);
   const closed = (periods.find(p => p.id === periodId) || {}).closed;
-  $('#view').innerHTML = `${myHead('Scores &amp; comments', 'scores', `The scores of the ${plural(direct.length, 'person', 'people')} ${split && !all ? 'who report straight to you' : 'below you'}, for the month. Click a person to see how their score was worked out. Once their figures are all in and they have written their self-reflection (A), open their scorecard from <b>Pending comments</b> and write B and C.${split && !all ? (hodIds.length ? ` The ${plural(hodIds.length, 'person', 'people')} further down whose D you write as HOD ${hodIds.length === 1 ? 'is' : 'are'} on the tabs below too.` : '') + ' To see everyone else below you, pick <b>Everyone below you</b>.' : all ? ' B and C are written by each person\'s own line manager; you write D for the people whose line manager reports to you.' : ''}`)}
+  $('#view').innerHTML = `${myHead('Scores &amp; comments', 'scores', `The scores of the ${plural(direct.length, 'person', 'people')} ${split && !all ? (direct.length === 1 ? 'who reports straight to you' : 'who report straight to you') : 'below you'}, for the month. Click a person to see how their score was worked out. Once their figures are all in and they have written their self-reflection (A), open their scorecard from <b>Pending comments</b> and write B and C.${split && !all ? (hodIds.length ? ` The ${plural(hodIds.length, 'person', 'people')} further down whose D you write as HOD ${hodIds.length === 1 ? 'is' : 'are'} on the tabs below too.` : '') + ' To see everyone else below you, pick <b>Everyone below you</b>.' : all ? ' B and C are written by each person\'s own line manager; you write D for the people whose line manager reports to you.' : ''}`)}
     <div class="card filters scope-bar"><label class="field">Month<select id="tsP">${periods.map(p => `<option value="${p.id}"${p.id === periodId ? ' selected' : ''}>${esc(p.label)}${p.closed ? " · closed" : ""}</option>`).join('')}</select></label>
       ${split ? whoSwitch(`#team/scores/${periodId}`, `#team/scores/${periodId}/all`, all, 'Whose scores to show') : ''}</div>
     ${closedNote(periods.find(p => p.id === periodId))}

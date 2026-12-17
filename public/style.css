@@ -1932,3 +1932,14 @@ table.iss-t td:first-child { width: 28%; } table.iss-t .pill { margin-top: 4px; 
 .mh-notice > div { flex: 1; }
 .mh-notice-ic { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #e8730c; color: #fff; font-weight: 700; display: grid; place-items: center; }
 .mh-notice .btn { flex: none; }
+
+/* "Waiting for your approval" (17 Dec 2026): own figures people sent, on a manager's Overview and figures page */
+.appr-box { margin: 14px 0; }
+.appr-box.has-mine { border-left: 4px solid var(--orange, #c8641e); }
+.appr-box h2 { font-size: 1.1rem; margin: 0; }
+.appr-box .appr-t td { vertical-align: top; }
+.appr-box .appr-t td .muted { font-size: .85em; line-height: 1.35; }
+.appr-box .appr-more { margin-top: 10px; }
+.appr-box .appr-more > summary, .fu-more > summary, .iss-all > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.fu-more { margin: 4px 0 10px; }
+.appr-box > .section-head { margin-top: 0; padding-top: 0; }
