@@ -453,7 +453,12 @@ app.get('/api/roles', wrap((req, res) => {
     ? db.prepare(`SELECT c.role_id, COUNT(*) n FROM month_cards c, json_each(c.data, '$.people') j WHERE c.period_id = ? AND json_extract(j.value, '$.id') IN (SELECT value FROM json_each(?)) GROUP BY c.role_id`).all(+req.query.period, JSON.stringify(ids))
     : db.prepare('SELECT role_id, COUNT(*) n FROM employees WHERE active = 1 AND id IN (SELECT value FROM json_each(?)) GROUP BY role_id').all(JSON.stringify(ids))).map(x => [x.role_id, x.n]));
   const count = per(auth.visible(req.user)), direct = per(req.user.direct || []); // direct: how many report straight to them, per role
-  res.json(all.filter(r => count.has(r.id)).map(r => ({ ...r, people: count.get(r.id), direct: direct.get(r.id) || 0 })));
+  // hod: people further down whose D this manager writes as HOD (17 Dec 2026: Timothy's direct view showed no D for Claire and
+  // Lynnete — they sit under Naftaly) — so the "Reports to you directly" scores page lists them too
+  const me = req.user.role === 'manager' && req.user.person ? req.user.person.id : null, dir = new Set(req.user.direct || []);
+  const hodIds = me ? (req.user.team || []).filter(id => !dir.has(id) && review.hodOf(id) === me) : [];
+  const hodRole = new Map(hodIds.length ? db.prepare('SELECT id, role_id FROM employees WHERE active = 1 AND id IN (SELECT value FROM json_each(?))').all(JSON.stringify(hodIds)).map(x => [x.id, x.role_id]) : []);
+  res.json(all.filter(r => count.has(r.id)).map(r => ({ ...r, people: count.get(r.id), direct: direct.get(r.id) || 0, hod: hodIds.filter(id => hodRole.get(id) === r.id) })));
 }));
 app.post('/api/role/:id/employees', wrap((req, res) => {
   const name = String(req.body.name || '').trim(), staff = String(req.body.staff_no || '').trim() || null;

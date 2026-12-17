@@ -3235,8 +3235,9 @@ let BACK = null; // the list page the person came from — the scorecard's back 
 const unsignedBy = c => c && c.signed ? [!c.signed.manager && 'line manager', !c.signed.hod && 'HOD', !c.signed.hr && 'HR', !c.signed.employee && 'employee'].filter(Boolean) : [];
 const waitWhy = c => !c || !c.needed ? '' : c.escalated ? 'the employee disagrees with the rating — HR follows it up' : !c.manager ? 'waiting for the line manager\'s comments (B and C)' : c.signed && c.signed.manager && !c.hod ? 'waiting for the HOD\'s recommendation (D)' : unsignedBy(c).length ? `waiting for the signature of the ${unsignedBy(c).join(', ').replace(/, ([^,]*)$/, ' and $1')}` : '';
 document.addEventListener('click', e => { const a = e.target.closest('[data-stabgo]'); if (a) scTab = a.dataset.stabgo; });
-function scTabs(sets, periodId, closed) {
-  const all = sets.flatMap(s => s.people.map(p => ({ s, p })));
+// withHod: the same sets plus the people further down whose D this manager writes (direct view) — on Progress, Pending and Final only
+function scTabs(sets, periodId, closed, withHod = sets) {
+  const all = withHod.flatMap(s => s.people.map(p => ({ s, p })));
   // waiting for the line manager's comments: every figure in, every source of target given, comments B and C not written yet
   const pending = all.filter(({ s, p }) => p.comments && p.comments.needed && !p.comments.done && !p.srcGap && figsOf(s) === figsIn(s, p));
   const final = all.filter(({ p }) => p.rating);
@@ -3277,7 +3278,7 @@ function scTabs(sets, periodId, closed) {
       ${final.length ? `<div class="sc-tiles">${final.map(x => card(x, '')).join('')}</div>` : '<p class="tab-none neutral">No scorecard is final yet this month.</p>'}`
     : `<div class="muted" style="margin:10px 0 6px">Click a person (or press Enter on their row) to see how their score was worked out.</div>
       ${sets.map(s => `<section class="mgr-role"><h2 class="role-h"><span>${esc(s.role.name)}</span><span class="dept-tag">${esc(s.role.dept || '')}</span></h2>${summaryTable(s)}</section>`).join('')}`;
-  return `<div class="fig-tabs sc-tabs" role="tablist" aria-label="Scores and comments">${tab('scores', 'Scores', all.length, 'n-plain')}${tab('progress', 'Progress', all.filter(({ p }) => !p.rating).length + ' not final', 'n-plain')}${tab('pending', 'Pending comments &amp; signatures', pending.length, 'n-warn')}${tab('final', 'Final scorecards &amp; comments', final.length, 'n-ok')}</div>${body}`;
+  return `<div class="fig-tabs sc-tabs" role="tablist" aria-label="Scores and comments">${tab('scores', 'Scores', sets.reduce((a, s) => a + s.people.length, 0), 'n-plain')}${tab('progress', 'Progress', all.filter(({ p }) => !p.rating).length + ' not final', 'n-plain')}${tab('pending', 'Pending comments &amp; signatures', pending.length, 'n-warn')}${tab('final', 'Final scorecards &amp; comments', final.length, 'n-ok')}</div>${body}`;
 }
 async function teamScores(periodId, who) {
   const periods = await api('/api/periods');
@@ -3288,21 +3289,24 @@ async function teamScores(periodId, who) {
   if (!periods.length) return location.replace(`#month/${periodId || ''}/${firstRole}`);
   // "Reports to you directly" or "Everyone below you" (#team/scores/<month>/all): the same page and tabs, for more people.
   // A manager with nobody further down has everyone below them here.
-  const split = teamSplit(), all = split && who === 'all', direct = split && !all ? ME.direct : ME.team, mine = rs.filter(r => !split || all || r.direct);
-  const sets = (await Promise.all(mine.map(r => api(`/api/month?period=${periodId}&role=${r.id}`))))
-    .map(s => ({ ...s, people: s.people.filter(p => direct.includes(p.id)) })).filter(s => s.people.length);
+  const split = teamSplit(), all = split && who === 'all', direct = split && !all ? ME.direct : ME.team;
+  // the direct view also lists the people further down whose D this manager writes as HOD (on the comments tabs, not in the cards)
+  const hodIds = split && !all ? rs.flatMap(r => r.hod || []) : [], mine = rs.filter(r => !split || all || r.direct || (r.hod || []).length);
+  const both = (await Promise.all(mine.map(r => api(`/api/month?period=${periodId}&role=${r.id}`))));
+  const sets = both.map(s => ({ ...s, people: s.people.filter(p => direct.includes(p.id)) })).filter(s => s.people.length);
+  const withHod = !hodIds.length ? sets : both.map(s => ({ ...s, people: s.people.filter(p => direct.includes(p.id) || hodIds.includes(p.id)) })).filter(s => s.people.length);
   const ppl = sets.flatMap(s => s.people), final = ppl.filter(p => p.rating).length;
   const gaps = sets.reduce((a, s) => a + s.people.reduce((b, p) => b + s.kpis.reduce((c, k) => c + k.measures.filter(m => !p.results[m.id]).length, 0), 0), 0);
   const closed = (periods.find(p => p.id === periodId) || {}).closed;
-  $('#view').innerHTML = `${myHead('Scores &amp; comments', 'scores', `The scores of the ${plural(direct.length, 'person', 'people')} ${split && !all ? 'who report straight to you' : 'below you'}, for the month. Click a person to see how their score was worked out. Once their figures are all in and they have written their self-reflection (A), open their scorecard from <b>Pending comments</b> and write B and C.${split && !all ? ' For the others below you (where you write D as HOD), pick <b>Everyone below you</b>.' : all ? ' B and C are written by each person\'s own line manager; you write D for the people whose line manager reports to you.' : ''}`)}
+  $('#view').innerHTML = `${myHead('Scores &amp; comments', 'scores', `The scores of the ${plural(direct.length, 'person', 'people')} ${split && !all ? 'who report straight to you' : 'below you'}, for the month. Click a person to see how their score was worked out. Once their figures are all in and they have written their self-reflection (A), open their scorecard from <b>Pending comments</b> and write B and C.${split && !all ? (hodIds.length ? ` The ${plural(hodIds.length, 'person', 'people')} further down whose D you write as HOD ${hodIds.length === 1 ? 'is' : 'are'} on the tabs below too.` : '') + ' To see everyone else below you, pick <b>Everyone below you</b>.' : all ? ' B and C are written by each person\'s own line manager; you write D for the people whose line manager reports to you.' : ''}`)}
     <div class="card filters scope-bar"><label class="field">Month<select id="tsP">${periods.map(p => `<option value="${p.id}"${p.id === periodId ? ' selected' : ''}>${esc(p.label)}${p.closed ? " · closed" : ""}</option>`).join('')}</select></label>
       ${split ? whoSwitch(`#team/scores/${periodId}`, `#team/scores/${periodId}/all`, all, 'Whose scores to show') : ''}</div>
     ${closedNote(periods.find(p => p.id === periodId))}
-    ${!ppl.length ? '<div class="card">Nobody who reports straight to you has a KPI role yet. Ask HR, or pick <b>Everyone below you</b>.</div>' : `<div class="metrics small">
+    ${!ppl.length && !hodIds.length ? '<div class="card">Nobody who reports straight to you has a KPI role yet. Ask HR, or pick <b>Everyone below you</b>.</div>' : !ppl.length ? scTabs(sets, periodId, closed, withHod) : `<div class="metrics small">
       ${statCard({ filter: 'final' }, final, 'Final scorecards', `of ${plural(ppl.length, 'person', 'people')} · click to list them`, final === ppl.length)}
       ${statCard({ filter: 'notfinal' }, ppl.length - final, 'Not final', 'missing figures, weights or comments · click to list them', final === ppl.length)}
       ${statCard(gaps && !closed ? { href: `#team/figures/${periodId}`, tab: 'figures' } : null, gaps, 'Figures missing', !gaps ? 'all in' : closed ? 'month closed' : 'add them →', !gaps)}</div>${filterNote}
-    ${scTabs(sets, periodId, closed)}`}`;
+    ${scTabs(sets, periodId, closed, withHod)}`}`;
   $('#tsP').onchange = e => { location.hash = `team/scores/${e.target.value}${all ? '/all' : ''}`; };
   document.querySelectorAll('[data-stab]').forEach(b => b.onclick = () => { scTab = b.dataset.stab; route(); });
   // Progress tab: a row opens that person's scorecard
