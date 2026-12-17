@@ -2491,8 +2491,12 @@ const AFTER = {
   unsure: 'Saved. This KPI is now on HR\'s follow-up list — they will get in touch to find out where its figure comes from.'
 };
 
+// the departments whose "where figures come from" a manager answers: those HR gave them, and those their team's roles are in
+const srcDeptsOf = () => ME.role === 'manager' ? [...new Set([...ME.depts, ...(ME.jdDepts || [])])] : ME.depts;
 async function managerPick() {
-  const depts = await api('/api/manager');
+  let depts = await api('/api/manager');
+  // a manager: every department in their menu (the server's list has only the ones HR gave them; the others without counts)
+  if (ME.role === 'manager') { const have = new Map(depts.map(d => [d.name, d])); depts = srcDeptsOf().sort().map(n => have.get(n) || { name: n }); }
   if (ME.role === 'manager' && depts.length === 1) return location.replace(`#manager/${encodeURIComponent(depts[0].name)}`);
   if (!depts.length) { $('#view').innerHTML = `<div class="card">${ME.role === 'manager' ? 'No department has been given to you yet, or it has no KPIs yet. Ask the administrator.' : 'No department has KPIs yet.'}</div>`; return; }
   $('#view').innerHTML = `
@@ -2500,7 +2504,8 @@ async function managerPick() {
       <h1>Choose your department</h1>
       <p class="lead">${ME.role === 'manager' ? 'These are the departments you look after.' : 'Pick a department to see its KPIs.'} You confirm where each KPI's figures come from, then submit the figures each month.</p></div>
     <div class="dept-grid">${depts.map(d => `<a class="dept-card" href="#manager/${encodeURIComponent(d.name)}"><b>${esc(d.name)}</b>
-      <span class="muted">${d.answered} of ${d.kpis} KPIs answered</span>${bar(d.answered, d.kpis)}<span class="go">Open →</span></a>`).join('')}</div>`;
+      ${d.kpis != null ? `<span class="muted">${d.answered} of ${d.kpis} KPIs answered</span>${bar(d.answered, d.kpis)}` : '<span class="muted">Your team\'s roles in it</span>'}<span class="go">Open →</span></a>`).join('')}</div>`;
+  if (ME.role === 'manager') myNav('src:'); // the sidebar, with "Where figures come from" lit up
 }
 
 async function managerPage(deptName, tab, periodId, roleId = null) {
@@ -2668,8 +2673,10 @@ const myNav = active => {
   if (ME.role === 'manager' && (ME.jdDepts || ME.depts).length) t.push(['#team/jds', 'Set-up: Team JDs', 'jds']);
   if (ME.role === 'manager' && ME.team.length) t.push(['#team/pickjd', 'Set-up: Pick a JD for my people', 'pickjd']);
   // where each KPI's figures come from (by hand, an Excel sheet, a system): the departments HR gave them, and those their team's roles are in
-  const srcDepts = ME.role === 'manager' ? [...new Set([...ME.depts, ...(ME.jdDepts || [])])] : ME.depts;
-  t.push(...srcDepts.map(d => [`#manager/${encodeURIComponent(d)}`, `Set-up: where figures come from${srcDepts.length > 1 ? ` · ${d}` : ''}`, `src:${d}`]));
+  const srcDepts = srcDeptsOf();
+  // many departments (17 Dec 2026: the CEO had 14 menu items): one item, which opens the list of departments
+  if (srcDepts.length > 3) t.push(['#manager', 'Set-up: where figures come from', 'src:']);
+  else t.push(...srcDepts.map(d => [`#manager/${encodeURIComponent(d)}`, `Set-up: where figures come from${srcDepts.length > 1 ? ` · ${d}` : ''}`, `src:${d}`]));
   if (ME.team.length || ME.depts.length) t.push(['#srcdocs', 'Upload sources of target', 'srcdocs']);
   if (ME.team.length) t.push(['#team/figures', '1. Sources of target, figures & evidence', 'figures'], ['#team/scores', '2. Scores & comments (B–D)', 'scores']);
   if (ME.person) t.push(['#mine/figures', 'My figures & evidence', 'myfigs'], ['#mine', 'My scorecard & self-reflection (A)', 'mine']);
@@ -2689,7 +2696,7 @@ function mgrSide(items, active) {
   if (!items.length) { el.innerHTML = ''; return; }
   // the same groups as the admin menu: what is set up once, what is done every month, and their own scorecard
   const GROUPS = [['m-setup', '1 · Set-up (once)', k => ['jds', 'pickjd', 'srcdocs'].includes(k) || k.startsWith('src:')], ['m-month', '2 · Every month', k => ['figures', 'scores'].includes(k)], ['m-me', '3 · My own scorecard', k => k === 'mine' || k === 'myfigs']];
-  const link = ([href, label, k]) => `<a href="${href}" data-mnav="${esc(k)}"${k === active ? ' class="on" aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${SIDE_ICONS[k.startsWith('src:') ? 'src' : k] || SIDE_ICONS.home}"/></svg>${esc(label.replace(/^Set-up: /, '').replace(/^\d\. /, '').replace(/^./, c => c.toUpperCase()))}${k === 'revisions' && ME.approvals ? `<span class="side-badge bad" title="${plural(ME.approvals, 'revision')} waiting for your approval">${ME.approvals}</span>` : ''}</a>`;
+  const link = ([href, label, k]) => `<a href="${href}" data-mnav="${esc(k)}"${k === active || (k === 'src:' && String(active || '').startsWith('src:')) ? ' class="on" aria-current="page"' : ''}><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${SIDE_ICONS[k.startsWith('src:') ? 'src' : k] || SIDE_ICONS.home}"/></svg>${esc(label.replace(/^Set-up: /, '').replace(/^\d\. /, '').replace(/^./, c => c.toUpperCase()))}${k === 'revisions' && ME.approvals ? `<span class="side-badge bad" title="${plural(ME.approvals, 'revision')} waiting for your approval">${ME.approvals}</span>` : ''}</a>`;
   const closed = navClosed(), loose = items.filter(([, , k]) => !GROUPS.some(([, , f]) => f(k)));
   el.innerHTML = `<a class="brand" href="#"><img src="logo.png" alt="Savanna Fibre"><span><b>Savanna Fibre</b><small>KPI &amp; Performance · v1.1</small></span></a>
     <nav class="nav" aria-label="My menu">${loose.filter(([, , k]) => k === 'home').map(link).join('')}
@@ -2867,7 +2874,8 @@ function approvalsBox(list, periodId) {
   const go = x => `#team/figures/${periodId}${teamSplit() && !x.direct ? '/all' : ''}/role/${x.roleId}`;
   const rows = (l, boss) => `<div class="wrap"><table class="appr-t"><tr><th>Person</th><th>KPI role</th><th>KPIs sent</th><th>Sent</th>${boss ? '<th>Line manager</th>' : ''}<th></th></tr>
     ${l.map(x => `<tr><td><b>${esc(x.name)}</b>${x.staff_no ? `<div class="muted">${esc(x.staff_no)}</div>` : ''}</td><td>${esc(x.role || '')}</td>
-      <td><b>${x.kpis.length} of ${x.of}</b><div class="muted">${x.kpis.map(k => `KPI ${k.no} ${esc(k.name)}`).join('<br>')}</div></td><td class="muted">${day(x.sent)}</td>
+      <td><b>${x.kpis.length} of ${x.of}</b><div class="muted">${x.kpis.map(k => { const nm = String(k.name || '').split(/:\s/)[0], cut = nm.length > 70 ? nm.slice(0, 68).replace(/\s+\S*$/, '') + '…' : nm;
+        return `<span title="${esc(k.name)}">KPI ${k.no} ${esc(cut)}</span>`; }).join('<br>')}</div></td><td class="muted">${day(x.sent)}</td>
       ${boss ? `<td>${esc(x.boss || '')}</td>` : ''}<td class="num"><a class="btn small${x.direct ? '' : ' ghost'}" href="${go(x)}" data-figtab="pending">${x.direct ? 'Check &amp; approve →' : 'Open →'}</a></td></tr>`).join('')}</table></div>`;
   return `<section class="card appr-box${mine.length ? ' has-mine' : ''}" aria-labelledby="apH"><div class="section-head"><h2 id="apH">📝 Waiting for your approval <span class="count">${mine.length}</span></h2></div>
     ${mine.length ? `<p class="muted">${plural(mine.length, 'person', 'people')} who ${mine.length === 1 ? 'reports' : 'report'} to you sent their own figures and evidence. Open each one, check the figures and the documents, then <b>approve</b>, <b>change &amp; approve</b> or <b>send back</b> with a reason. A figure counts on their scorecard only once it is approved.</p>${rows(mine)}`
