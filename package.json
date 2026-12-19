@@ -28,7 +28,10 @@
     "tell-hod": "node scripts/tell-hod.js",
     "tell-hod-send": "node scripts/tell-hod.js --send",
     "smtp-pass-check": "node scripts/smtp-pass.js",
-    "smtp-pass-move": "node scripts/smtp-pass.js --move"
+    "smtp-pass-move": "node scripts/smtp-pass.js --move",
+    "otp-check": "node scripts/otp-check.js",
+    "cleanup-check": "node scripts/cleanup-check.js",
+    "audit-check": "node scripts/audit-check.js"
   },
   "dependencies": {
     "adm-zip": "^0.5.18",

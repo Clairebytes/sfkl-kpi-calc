@@ -331,8 +331,8 @@ body.auth main { margin: 0 auto; max-width: 440px; padding-top: 8vh; }
 .me.top { border: 0; padding: 0; display: flex; gap: var(--s4); align-items: center; text-align: right; }
 .me.top > span:first-child { display: grid; }
 body:not(.can-hr) .hr-only, body:not(.can-admin) .admin-only { display: none !important; }
-/* management: view only — the buttons and boxes that change things are not shown */
-body.ro #view button:not(.link):not(#print):not(.choice):not(.metric):not(.tree-tog):not(#filterAll):not(#treeAll), body.ro #view .manage, body.ro #view details.add, body.ro #view label.btn,
+/* management: view only — the buttons and boxes that change things are not shown (except Internal Audit's evidence verification, #scIa) */
+body.ro #view button:not(.link):not(#print):not(.choice):not(.metric):not(.tree-tog):not(#filterAll):not(#treeAll):not(.ia-act), body.ro #view .manage, body.ro #view details.add, body.ro #view label.btn,
 body.ro #view details.inline, body.ro #view .edit-only, body.ro #view .reject, body.ro #view .fix-form { display: none !important; }
 body.ro #view .choice { pointer-events: none; }
 /* a department manager: role pages are HR's, so role names are plain text */

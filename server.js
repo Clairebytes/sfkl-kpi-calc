@@ -376,6 +376,8 @@ app.post('/api/jdacks/:id/reply', wrap((req, res) => res.json(jdack.reply(req.us
 app.get('/api/role/:id/jdacks', wrap((req, res) => res.json(jdack.forRole(+req.params.id, auth.sees(req.user)))));
 app.get('/api/team/jdacks', wrap((req, res) => res.json(jdack.forPeople(req.user.team))));
 app.get('/api/jdacks/outstanding', wrap((req, res) => res.json(jdack.outstanding())));
+// Disagreements overview: the JDs and ratings people did not agree with (Auditors, HR, administrator)
+app.get('/api/disagreements', wrap((req, res) => res.json(jdack.disagreements())));
 
 // what is wrong in each department, for HR to send to that department (lib/issues.js): the list, and an Excel file
 // A line manager (HOD) sees and downloads their own departments' only (auth.deptScope), and the rows themselves on their Overview.
@@ -677,10 +679,14 @@ app.get('/api/comments/:period/:employee', wrap((req, res) => res.json({ comment
   hodName: review.nameOf(review.hodOf(req.params.employee)),
   // a preview: what the previewed person could write (their form is shown greyed out)
   hr: !req.user.preview && ['admin', 'hr'].includes(req.user.role), // signs the HR line
+  // Internal Audit's evidence verification: its choices, and whether the person looking ticks it (an Auditor, not in a preview)
+  ia: review.IA, mayVerify: !req.user.preview && req.user.role === 'management' && !(req.user.person && req.user.person.id === +req.params.employee),
   mayAs: req.user.preview ? { self: !!auth.mayCommentAs(req.user, req.params.employee, 'employee'), manager: !!auth.mayCommentAs(req.user, req.params.employee, 'manager'), hod: !!auth.mayCommentAs(req.user, req.params.employee, 'hod') } : null,
   // KPIs whose source of target is not uploaded yet: the boxes stay shut until they are (review.save refuses too)
   sourcesMissing: (p => p ? review.sourcesMissing(p, req.params.employee) : [])(db.prepare('SELECT * FROM periods WHERE id = ?').get(+req.params.period)) })));
 app.put('/api/comments/:period/:employee', wrap((req, res) => res.json({ comments: review.save(+req.params.period, +req.params.employee, req.body.part, req.body, req.user.name) })));
+// Internal Audit's evidence verification on one scorecard (an Auditor; lib/review.js verify)
+app.put('/api/verify/:period/:employee', wrap((req, res) => res.json({ comments: review.verify(+req.params.period, +req.params.employee, req.body, req.user.name) })));
 app.post('/api/signs/:period/:employee', wrap((req, res) => res.json({ comments: review.sign(+req.params.period, +req.params.employee, String(req.body.part || ''), req.user.name) })));
 // HR's follow-up when the employee does not agree with the rating (lib/review.js)
 app.post('/api/escalation/:period/:employee', wrap((req, res) => res.json({ comments: require('./lib/review').reply(+req.params.period, +req.params.employee, req.body, req.user.name) })));

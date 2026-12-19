@@ -1951,7 +1951,7 @@ async function cardPage(periodId, roleId, empId, mine = null) {
         <tr><th>Name</th><td>${esc(p.name)}</td><th>Month</th><td>${esc(s.period.label)}</td></tr>
         <tr><th>Role</th><td>${esc(s.role.name)}</td><th>Department</th><td>${esc(s.role.dept)}</td></tr>
         <tr><th>Staff no.</th><td>${esc(p.staff_no || '—')}</td><th>Reports to</th><td>${p.reports_to ? `${esc(p.reports_to.name)}${p.reports_to.role ? `<div class="muted">${esc(p.reports_to.role)}</div>` : ''}` : '—'}</td></tr>
-        <tr><th>Rating</th><td colspan="3">${p.rating ? `<b>Level ${p.rating.level} of 5 — ${esc(p.rating.label)}</b>${p.rating.calibrated ? ` <span class="pill${p.rating.breach ? ' bad' : ''}">${p.rating.breach ? `Critical breach — set to L${p.rating.level} by HR` : p.rating.adjusted ? 'Adjusted by HR (Joint Calibration Committee)' : 'Confirmed by HR'}</span> <span class="muted">· final score ${n1(p.rating.rounded)}%${p.rating.worked !== p.rating.level ? ` (the figures gave L${p.rating.worked})` : ''}</span>` : ''}${!p.rating.calibrated && p.rating.rounded != null && Math.abs(p.rating.rounded - p.earned) > 0.004 ? ` <span class="muted">· total ${n1(p.earned)} rounded to ${p.rating.rounded}%</span>` : ''}${(() => { const l = s.levels.find(x => x.level === p.rating.level);
+        <tr><th>Rating</th><td colspan="3">${p.rating ? `<b>Level ${p.rating.level} of 5 — ${esc(p.rating.label)}</b>${iaPill(p.comments)}${p.rating.calibrated ? ` <span class="pill${p.rating.breach ? ' bad' : ''}">${p.rating.breach ? `Critical breach — set to L${p.rating.level} by HR` : p.rating.adjusted ? 'Adjusted by HR (Joint Calibration Committee)' : 'Confirmed by HR'}</span> <span class="muted">· final score ${n1(p.rating.rounded)}%${p.rating.worked !== p.rating.level ? ` (the figures gave L${p.rating.worked})` : ''}</span>` : ''}${!p.rating.calibrated && p.rating.rounded != null && Math.abs(p.rating.rounded - p.earned) > 0.004 ? ` <span class="muted">· total ${n1(p.earned)} rounded to ${p.rating.rounded}%</span>` : ''}${(() => { const l = s.levels.find(x => x.level === p.rating.level);
             return l && l.meaning ? `<div class="sc-mean">${esc(l.meaning)}</div><div class="muted">Merit eligibility: ${esc(l.merit)}<br>Governance and career action: ${esc(l.action)}</div>` : ''; })()}`
           : p.locked ? `Not final — 🔒 the role is locked: its JD ${esc(p.locked.replace(/^it /, ''))}. A corrected JD has to be uploaded first`
         : p.srcGap ? `Not final — the source of target is not uploaded for ${plural(p.srcGap, 'KPI')}, so this scorecard can't be filled in yet`
@@ -3278,7 +3278,7 @@ async function teamHome(periodId) {
 let scTab = 'scores'; // kept while moving around the app
 let BACK = null; // the list page the person came from — the scorecard's back link returns there
 // still to sign, in the order they sign: the line manager, the HOD, HR, then the employee
-const unsignedBy = c => c && c.signed ? [!c.signed.manager && 'line manager', !c.signed.hod && 'HOD', !c.signed.hr && 'HR', !c.signed.employee && 'employee'].filter(Boolean) : [];
+const unsignedBy = c => c && c.signed ? [!c.signed.manager && 'line manager', !c.signed.hod && 'HOD', !c.signed.hr && 'HR', !c.signed.employee && 'employee', c.iaNeeded && !c.verified && 'Internal Audit'].filter(Boolean) : [];
 const waitWhy = c => !c || !c.needed ? '' : c.escalated ? 'the employee disagrees with the rating — HR follows it up' : !c.manager ? 'waiting for the line manager\'s comments (B and C)' : c.signed && c.signed.manager && !c.hod ? 'waiting for the HOD\'s recommendation (D)' : unsignedBy(c).length ? `waiting for the signature of the ${unsignedBy(c).join(', ').replace(/, ([^,]*)$/, ' and $1')}` : '';
 document.addEventListener('click', e => { const a = e.target.closest('[data-stabgo]'); if (a) scTab = a.dataset.stabgo; });
 // withHod: the same sets plus the people further down whose D this manager writes (direct view) — on Progress, Pending and Final only
@@ -3496,12 +3496,19 @@ async function reportsPage(tab, periodId, dept) {
 //   3. Final scorecards: the finished scorecards, with their evidence files by name and the comments
 const CY_TABS = [['pre', '1. Targets and sources of target', 'What each role is scored on: every KPI and target from the uploaded JD, what each target is based on (an SLA, a policy, the period\'s target…), whether its source of target is attached (needed before the figures), and the figures to be filled each month with where they come from.'],
   ['fill', '2. Scorecard filling', 'How far the month has got for each person: each figure, who entered it and where it came from, the evidence file behind it, and the review comments.'],
-  ['sign', '3. HR signatures', 'Sign the scorecards here. A scorecard is ready for HR once every figure is in, the employee has written A, the line manager has written and signed B and C, and the HOD has written and signed D. After HR, the employee answers E and signs last; then it is final.'],
-  ['post', '4. Final scorecards', 'The finished scorecards for the month, each with its evidence files (by name) and the review comments.']];
+  ['sign', '3. HR signatures', 'Sign the scorecards here. A scorecard is ready for HR once every figure is in, the employee has written A, the line manager has written and signed B and C, and the HOD has written and signed D. After HR, the employee answers E and signs; Internal Audit verifies the evidence and signs last; then it is final.'],
+  ['post', '4. Final scorecards', 'The finished scorecards for the month, each with its evidence files (by name) and the review comments.'],
+  ['audit', '5. Internal Audit sign-off', 'The last signature: once the employee has signed E, Internal Audit checks each person\'s evidence against their figures and signs on the scorecard with All KPIs verified or Sample verified. Then the scorecard is final.']];
+// Internal Audit's evidence verification (lib/review.js IA): words, and the pill after a rating
+const IA_WORDS = { all: 'All KPIs verified', sample: 'Sample verified', none: 'Not yet verified' };
+const iaPill = g => g && g.verified ? ` <span class="pill ok" title="${esc(IA_WORDS[g.ia.status])} by ${esc(g.ia.by || '')}, ${esc(when(g.ia.at))}">✓ Evidence verified by Internal Audit</span>` : '';
+// where a scorecard is for Internal Audit: ready (the employee has signed E, no disagreement waiting for HR) · waiting · done (signed)
+const iaStage = p => !p.comments || !p.comments.iaNeeded ? 'none' : p.comments.verified ? 'done' : p.comments.signed && p.comments.signed.employee && !p.comments.escalated ? 'ready' : 'waiting';
+let iaTab = 'ready'; // Internal Audit sign-off: ready · waiting · done (kept while the page redraws)
 const cyOpen = new Set(); // people opened on tabs 2 and 3 (kept while the page redraws)
 let hrTab = 'ready'; // HR signatures: ready · waiting · done (kept while the page redraws)
 // a scorecard's four signatures as small ✓ / ○ marks, in the order they sign (line manager, HOD, HR, employee)
-const sigMarks = c => c && c.signed ? `<span class="sc-tile-sig">${[['manager', 'Line manager'], ['hod', 'HOD'], ['hr', 'HR'], ['employee', 'Employee']].map(([k, l]) => `<span class="${c.signed[k] ? 'sig-yes' : 'sig-no'}">${c.signed[k] ? '✓' : '○'} ${l}</span>`).join('')}</span>` : '<span class="muted">—</span>';
+const sigMarks = c => c && c.signed ? `<span class="sc-tile-sig">${[['manager', 'Line manager'], ['hod', 'HOD'], ['hr', 'HR'], ['employee', 'Employee']].map(([k, l]) => `<span class="${c.signed[k] ? 'sig-yes' : 'sig-no'}">${c.signed[k] ? '✓' : '○'} ${l}</span>`).join('')}${c.iaNeeded ? `<span class="${c.verified ? 'sig-yes' : 'sig-no'}">${c.verified ? '✓' : '○'} Internal Audit</span>` : ''}</span>` : '<span class="muted">—</span>';
 // where a scorecard is with its signatures: not needed (before November 2026) · waiting (employee or line manager still to sign) · ready (HR to sign) · done
 // (HR signs after the line manager and the HOD; the employee signs last, and a disagreement comes back to HR)
 const hrStage = p => !p.comments || !p.comments.needed || !p.comments.signed ? 'none' : p.comments.escalated ? 'escalated' : p.comments.signed.hr ? 'done' : p.comments.signed.manager && p.comments.signed.hod ? 'ready' : 'waiting';
@@ -3586,7 +3593,7 @@ async function cyclePage(tab, periodId, dept) {
       waiting: ['Not ready for HR yet: figures still missing, or the line manager (B and C) or the HOD (D) has not signed. The last column says what is still to happen.',
         (role, p) => `${score(p)}<td>${sigMarks(p.comments)}</td><td class="muted">${esc(notFinalWhy(p, role.roleWeight))}</td>`,
         ['Score', 'Signatures', 'Still to happen'], 'Nothing is waiting for the employee, the line manager or the HOD.'],
-      done: ['Scorecards HR has signed. The employee then answers E and signs last; once they have, the scorecard is final. Until the employee signs, HR can take its signature back (for example to let the HOD change D).',
+      done: ['Scorecards HR has signed. The employee then answers E and signs, and Internal Audit verifies the evidence and signs last; then the scorecard is final. Until the employee signs, HR can take its signature back (for example to let the HOD change D).',
         (role, p) => `${score(p)}<td>${p.rating ? ratingPill(p.rating) : '<span class="muted">—</span>'}</td><td>${signedLine(p.signs && p.signs.hr)}</td><td>${signedLine(p.signs && p.signs.employee)}</td>
           <td class="num">${mayHr && !(p.signs && p.signs.employee) ? `<button type="button" class="ghost small" data-hrunsign="${p.id}" data-name="${esc(p.name)}">Take back</button>` : ''}</td>`,
         ['Score', 'Rating', 'HR signature', 'Employee (last)', ''], 'HR has not signed any scorecard yet this month.']
@@ -3601,6 +3608,32 @@ async function cyclePage(tab, periodId, dept) {
         <div class="fig-tabs sc-tabs" role="tablist" aria-label="HR signatures">${n('escalated') || hrTab === 'escalated' ? tabBtn('escalated', 'Escalated to HR', 'n-bad') : ''}${tabBtn('ready', 'Ready for HR to sign', 'n-warn')}${tabBtn('waiting', 'Not ready yet', 'n-plain')}${tabBtn('done', 'Signed by HR', 'n-ok')}</div>
         <p class="muted tab-note">${note}</p>
         ${shown.length ? cyGroups(shown, period, cells, heads) : `<p class="tab-none neutral">${none}</p>`}`;
+  } else if (tab === 'audit') {
+    // Internal Audit signs last: ready (the employee has signed E) · not ready yet · signed (All KPIs or Sample verified); the signing is on each scorecard
+    if (!['ready', 'waiting', 'done'].includes(iaTab)) iaTab = 'ready';
+    const n = k => ppl.filter(p => iaStage(p) === k).length, done = n('done');
+    const shown = roles.map(x => ({ ...x, people: x.people.filter(p => iaStage(p) === iaTab) })).filter(x => x.people.length);
+    const mayIa = ME.role === 'management' && !ME.preview && !period.closed;
+    const TABW = { ready: 'Ready for Internal Audit', waiting: 'Not ready yet', done: 'Signed by Internal Audit' };
+    const tabBtn = (k, cls) => `<button type="button" class="link ftab" role="tab" data-iatab="${k}" aria-selected="${iaTab === k}">${TABW[k]} <span class="n ${cls}">${n(k)}</span></button>`;
+    const who = p => { const a = p.comments && p.comments.ia; return a ? `<b>${esc(IA_WORDS[a.status])}</b><div class="muted">${esc(a.by || '')} · ${esc(when(a.at))}</div>${p.notes && p.notes.ia_note ? `<div class="muted cy-reason">“${esc(p.notes.ia_note.slice(0, 140))}${p.notes.ia_note.length > 140 ? '…' : ''}”</div>` : ''}` : '<span class="muted">—</span>'; };
+    const notes = { ready: `The line manager, the HOD, HR and the employee have signed: Internal Audit signs last. ${mayIa ? 'Click <b>Verify &amp; sign →</b>, check the evidence files against the figures, then tick <b>All KPIs verified</b> or <b>Sample verified</b> on the scorecard and save — that is your signature, and the scorecard is then final.' : 'An Auditor signs each one on the scorecard.'} Click a person to see each figure and its evidence here.`,
+      waiting: 'Not ready for Internal Audit yet: figures, comments or an earlier signature (line manager, HOD, HR, employee) are still missing, or the employee disagrees and HR is following it up. Internal Audit can already look at the evidence and save a note.',
+      done: 'Signed by Internal Audit (All KPIs verified, or a Sample — the note says which): these scorecards are final.' };
+    body = !r.needsComments ? `<div class="card muted">${esc(period.label)} does not need signatures: they start with November 2026.</div>` : `<div class="metrics small">
+        ${statCard(null, `${n('ready')}`, 'Ready for Internal Audit', 'the employee has signed E', !n('ready'))}
+        ${statCard(null, `${n('waiting')}`, 'Not ready yet', 'earlier signatures still missing', !n('waiting'))}
+        ${statCard(null, `${done} <small>of ${ppl.length}</small>`, 'Signed by Internal Audit', bar(done, ppl.length), done === ppl.length)}</div>
+      <div class="fig-tabs sc-tabs" role="tablist" aria-label="Internal Audit sign-off">${tabBtn('ready', 'n-warn')}${tabBtn('waiting', 'n-plain')}${tabBtn('done', 'n-ok')}</div>
+      <p class="muted tab-note">${notes[iaTab]}</p>
+      ${shown.length ? cyGroups(shown, period, (role, p) => `<td class="num"><b>${n1(p.earned)}</b> <span class="muted">/ ${p.rating ? 100 : n1(p.withData)}</span></td>
+          <td>${bar(p.figures, p.expected)}<span class="muted">${p.figures} of ${p.expected}</span></td>
+          <td>${p.kpisWithEvidence === role.kpis.length ? '<span class="pill ok">✓ All KPIs</span>' : `<span class="pill ${p.kpisWithEvidence ? 'warn' : 'ev-miss'}">${p.kpisWithEvidence} of ${role.kpis.length} KPIs</span>`}<div class="muted">${plural(p.evidence.length, 'file')}</div></td>
+          <td>${iaTab === 'waiting' ? `<span class="muted">${esc(notFinalWhy(p, role.roleWeight))}</span>` : sigMarks(p.comments)}</td>
+          <td>${who(p)}</td>
+          <td class="num">${mayIa && iaTab === 'ready' ? `<a class="btn small" href="#card/${period.id}/${role.id}/${p.id}">Verify &amp; sign →</a>` : ''}</td>`,
+          ['Score', 'Figures', 'Evidence', iaTab === 'waiting' ? 'Still to happen' : 'Signatures', 'Internal Audit', ''])
+        : `<p class="tab-none neutral">${iaTab === 'ready' ? `Nothing is waiting for Internal Audit${n('waiting') ? ` — ${plural(n('waiting'), 'scorecard')} ${n('waiting') === 1 ? 'is' : 'are'} not ready yet` : ''}.` : iaTab === 'waiting' ? 'Every scorecard is ready for, or signed by, Internal Audit.' : 'Internal Audit has not signed any scorecard yet this month.'}</p>`}`;
   } else {
     const fin = roles.map(x => ({ ...x, people: x.people.filter(p => p.rating) })).filter(x => x.people.length), n = fin.reduce((a, x) => a + x.people.length, 0);
     const finDepts = [...new Set(fin.map(x => x.dept))];
@@ -3621,6 +3654,7 @@ async function cyclePage(tab, periodId, dept) {
   // HR signatures: switch list, sign, take a signature back (the page redraws where it was)
   const again = () => { const y = window.scrollY; return route().then(() => window.scrollTo(0, y)); };
   document.querySelectorAll('[data-hrtab]').forEach(b => b.onclick = () => { hrTab = b.dataset.hrtab; again(); });
+  document.querySelectorAll('[data-iatab]').forEach(b => b.onclick = () => { iaTab = b.dataset.iatab; again(); });
   document.querySelectorAll('[data-hrsign]').forEach(b => b.onclick = async () => { b.disabled = true;
     try { await api(`/api/signs/${period.id}/${b.dataset.hrsign}`, { method: 'POST', body: { part: 'hr' } }); toast(`Signed as HR — ${b.dataset.name} answers E and signs last`); await again(); }
     catch (err) { b.disabled = false; toast(err.message, true); } });
@@ -4015,7 +4049,7 @@ function monthTotals(r) {
       self: ppl.filter(p => p.comments.employee).length, manager: ppl.filter(p => p.comments.manager).length, final: ppl.filter(p => p.rating).length,
       // signatures, in order: line manager, HOD, HR, employee; signedEM = all four in (the employee signs last); HR ready to sign; HR signed
       mgrSigned: ppl.filter(p => p.comments.signed && p.comments.signed.manager).length, hodSigned: ppl.filter(p => p.comments.signed && p.comments.signed.hod).length,
-      empSigned: ppl.filter(p => p.comments.signed && p.comments.signed.employee).length, escalated: ppl.filter(p => p.comments.escalated).length,
+      empSigned: ppl.filter(p => p.comments.signed && p.comments.signed.employee).length, escalated: ppl.filter(p => p.comments.escalated).length, iaDone: ppl.filter(p => p.comments.verified).length, iaReady: ppl.filter(p => iaStage(p) === 'ready').length,
       signedEM: ppl.filter(p => p.comments.signed && ['manager', 'hod', 'hr', 'employee'].every(k => p.comments.signed[k])).length, hrReady: ppl.filter(p => hrStage(p) === 'ready').length, hrDone: ppl.filter(p => p.comments.signed && p.comments.signed.hr).length,
       // sources of target: KPIs of roles with people that need one this month, and how many have it
       tdocsOf: roles.reduce((a, x) => a + x.kpis.filter(k => k.tdoc && k.tdoc.needed).length, 0), tdocs: roles.reduce((a, x) => a + x.kpis.filter(k => k.tdoc && k.tdoc.needed && k.tdoc.ok).length, 0) }; };
@@ -4052,8 +4086,10 @@ function monthTracker(period, r, s, compact = false) {
       line: needs ? `${t.hodSigned} of ${t.people} submitted (signed) by the HOD · the head of the department` : `Not needed for ${esc(period.label)} (from November 2026)`, href: `#cycle/fill/${P}`, go: 'Scorecard filling' },
     { title: 'HR signs', who: 'HR', skip: !needs, done: needs && t.people > 0 && t.hrDone === t.people,
       line: needs ? `${t.hrDone} of ${t.people} signed by HR${t.hrReady ? ` · <b>${t.hrReady} ready for HR</b>` : ''}` : `Not needed for ${esc(period.label)} (from November 2026)`, href: `#cycle/sign/${P}`, go: 'HR signatures' },
-    { title: 'Employees answer E and sign last', who: 'Employees', skip: !needs, done: needs && t.people > 0 && t.empSigned === t.people,
+    { title: 'Employees answer E and sign', who: 'Employees', skip: !needs, done: needs && t.people > 0 && t.empSigned === t.people,
       line: needs ? `${t.empSigned} of ${t.people} signed by the employee · they sign after HR${t.escalated ? ` · <b>${t.escalated} disagree — HR follows up</b>` : ''}` : `Not needed for ${esc(period.label)} (from November 2026)`, href: `#cycle/sign/${P}`, go: 'Who has signed' },
+    { title: 'Internal Audit verifies the evidence and signs last', who: 'Internal Audit', skip: !needs, done: needs && t.people > 0 && t.iaDone === t.people,
+      line: needs ? `${t.iaDone} of ${t.people} signed by Internal Audit (All KPIs or Sample verified)${t.iaReady ? ` · <b>${t.iaReady} ready for Internal Audit</b>` : ''}` : `Not needed for ${esc(period.label)} (from November 2026)`, href: `#cycle/audit/${P}`, go: 'Internal Audit sign-off' },
     { title: 'Scorecards become final', who: 'System', done: t.people > 0 && t.final === t.people,
       line: `${t.final} of ${t.people} final`, href: `#cycle/post/${P}`, go: 'Final scorecards' },
     { title: 'HR closes the month', who: 'HR', done: !!period.closed,
@@ -4181,7 +4217,7 @@ async function figuresPage(periodId) {
 
 // ---------- the review comments on a scorecard: A by the employee, B and C by their line manager, D by the HOD, E by the employee last ----------
 async function cardNotes(el, s, p) {
-  const { comments: c0, may: may0, mayAs, hr: hrSigns, hodName, sourcesMissing: gap = [], statuses: STS = {}, actions: ACTS = {}, breachLevel = 2, worked = null, bands = [] } = await api(`/api/comments/${s.period.id}/${p.id}`), c = c0 || {};
+  const { comments: c0, may: may0, mayAs, hr: hrSigns, hodName, sourcesMissing: gap = [], statuses: STS = {}, actions: ACTS = {}, breachLevel = 2, worked = null, bands = [], ia: IAS = IA_WORDS, mayVerify = false } = await api(`/api/comments/${s.period.id}/${p.id}`), c = c0 || {};
   const may = ME.preview && mayAs ? mayAs : may0; // a preview shows the previewed person's forms (greyed out, not saved)
   // HR's order (16 Dec 2026): A by the employee → B and C by the line manager (submitting them is their signature) → D by the HOD,
   // the line manager's own manager (submitting D is their signature) → HR signs → E by the employee, who signs last. The server checks each step.
@@ -4223,12 +4259,19 @@ async function cardNotes(el, s, p) {
       <div>Mandated HR action: ${Object.entries(ACTS).map(([k, v]) => `${tk(acts.includes(k))} ${esc(v)}`).join('&nbsp;&nbsp; ')}</div>
       ${H.hr_notes ? `<div class="sc-text"><span class="muted">HR Manager observations &amp; compliance notes:</span> ${esc(H.hr_notes)}</div>` : '<div>HR Manager observations &amp; compliance notes:</div><div class="lines" style="height:36px"></div>'}
       ${byLine(H.hr_by, H.hr_at)}</div>`; })();
+  // Internal Audit's evidence verification (HR's template: after the critical breach, before the final level): an Auditor ticks it
+  const iaOn = need || !!c.ia_status, iaTk = on => on ? '☒' : '☐', iaSt = c.ia_status || 'none';
+  const initials = n => String(n || '').split(/\s+/).filter(Boolean).map(w => w[0].toUpperCase()).join('');
+  const iaDay = at => at ? new Date(at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+  const showIA = !iaOn ? '' : `<div class="sc-box sc-iabox"><b>Internal Audit evidence verification</b>
+    <div>${Object.entries(IAS).map(([k, v]) => `${iaTk(iaSt === k)} ${esc(v)}`).join('&nbsp;&nbsp; ')}&nbsp;&nbsp;&nbsp; Verified by (initials and date): <b>${c.ia_by && iaSt !== 'none' ? `${esc(initials(c.ia_by))} · ${esc(iaDay(c.ia_at))}` : '______________'}</b></div>
+    ${c.ia_note ? `<div class="sc-text"><span class="muted">Internal Audit's note:</span> ${esc(c.ia_note)}</div>` : ''}${byLine(c.ia_by, c.ia_at)}</div>`;
   const vTick = k => c.emp_view === k ? '☒' : '☐', appealWords = `appeal within 5 working days${c.appeal_by ? `, by ${esc(c.appeal_by)}` : ''}`;
   const hrReply = c.hr_reply ? `<div class="sc-text sc-hrr"><b>HR's follow-up:</b> ${c.hr_outcome === 'back' ? 'Sent back to the line manager to change' : 'The rating stands'} — ${esc(c.hr_reply)}<div class="muted">— ${esc(c.hr_reply_by || 'HR')}${c.hr_reply_at ? `, ${esc(when(c.hr_reply_at))}` : ''}</div></div>` : '';
   const showE = `<div class="sc-box"><b>E. Employee response to the rating</b><div>${vTick('agree')} I agree with the rating&nbsp;&nbsp;&nbsp; ${vTick('disagree')} I disagree (give reasons below; ${appealWords})</div>
     ${c.emp_view_text ? `<div class="sc-text"><span class="muted">Comments:</span> ${esc(c.emp_view_text)}</div>` : c.emp_view ? '' : '<div class="muted noprint">Not answered yet — the employee answers E last, after the line manager, the HOD and HR have signed.</div><div class="lines" style="height:36px"></div>'}${hrReply}</div>`;
   const ta = (name, label, hint, v) => `<label class="sc-field"><b>${label}</b><span class="muted">${hint}</span><textarea name="${name}" rows="4" maxlength="4000">${esc(v || '')}</textarea></label>`;
-  const printed = showA + showBC + showD + showHR + showE;
+  const printed = showA + showBC + showD + showHR + showE + showIA;
   // escalated to HR: the employee signed with "I disagree" and HR has not replied since (lib/review.js)
   const escNow = !!c.emp_signed_at && c.emp_view === 'disagree' && !(c.hr_reply_at && c.hr_reply_at > c.emp_signed_at);
   const escForm = hrSigns && open && !pv && escNow ? `<form class="sc-form sc-esc noprint" id="scEsc"><div class="sc-form-h">⚠ Escalated to HR — ${esc(p.name)} does not agree with the rating</div>
@@ -4289,6 +4332,17 @@ async function cardNotes(el, s, p) {
       ${ta('notes', 'HR Manager observations &amp; compliance notes', 'What HR checked, and anything to note for compliance.', c.hr_notes)}
       <div class="row">${canSignNow ? '<button class="accent" data-sign="1">Save &amp; sign as HR</button>' : ''}<button class="ghost">Save draft</button>${signHint}${c.hr_at ? `<span class="muted">Last saved by ${esc(c.hr_by || '')}, ${esc(when(c.hr_at))}</span>` : ''}</div>
       <p class="muted sig-note">Signing stamps your name and the date on the HR line and locks HR's part. Then ${first} answers E and signs last.</p></form>`;
+  // Internal Audit (an Auditor) signs LAST: after the employee has signed E. All KPIs / Sample verified is the signature; then it is final.
+  const iaSigned = c.ia_status === 'all' || c.ia_status === 'sample', iaReady = !!c.emp_signed_at && !escNow;
+  const iaForm = !mayVerify || !open ? '' : iaSigned ? `<div class="sc-box sc-signed noprint" id="scIa">${showIA.replace('<div class="sc-box sc-iabox">', '<div>')}
+      <div class="sig-row">${stamp(c.ia_by, c.ia_at)}<button type="button" class="ghost small ia-act" data-iaback>Take my signature back</button></div></div>`
+    : `<form class="sc-form noprint" id="scIa"><div class="sc-form-h">Internal Audit evidence verification — the last signature ${iaReady ? '<span class="pill warn">ready for you</span>' : '<span class="pill plain">not ready yet</span>'}</div>
+      <p class="muted">${iaReady ? `The line manager, the HOD, HR and ${first} have signed. Check the evidence files against the figures in the table above (each KPI's files are under it), then tick <b>All KPIs verified</b> or <b>Sample verified</b> and save: that is your signature, and the scorecard is then final.`
+        : `Internal Audit signs last, after ${escNow ? `HR has followed up ${first}'s disagreement with the rating` : `${unsignedBy(p.comments).filter(x => x !== 'Internal Audit').join(', ').replace(/, ([^,]*)$/, ' and $1') || 'everyone else'} ${unsignedBy(p.comments).filter(x => x !== 'Internal Audit').length > 1 ? 'have' : 'has'} signed`}. You can look at the evidence now and save a note with <b>Not yet verified</b>.`}</p>
+      <fieldset class="sc-rec"><legend><b>Evidence verification</b></legend>${Object.entries(IAS).map(([k, v]) => tkIn('radio', 'status', k, iaSt === k, esc(v))).join('')}</fieldset>
+      ${ta('note', 'Note', 'What you checked — for Sample verified, which KPIs or files — and anything missing or not matching the figures.', c.ia_note)}
+      <div class="row"><button class="accent ia-act">Save</button>${c.ia_at ? `<span class="muted">Last saved by ${esc(c.ia_by || '')}, ${esc(when(c.ia_at))}</span>` : ''}</div>
+      <p class="muted sig-note">Saving <b>All KPIs verified</b> or <b>Sample verified</b> stamps your initials and the date on the "Verified by" line and makes the scorecard final.</p></form>`;
   // E. the employee's response to the rating: last, after HR has signed; signing it makes the scorecard final (unless they disagree)
   const respForm = !canSelf ? '' : c.emp_signed_at ? `<div class="sc-box sc-signed noprint" id="scResp"><b>E. Your response to the rating</b><div>${vTick('agree')} I agree with the rating&nbsp;&nbsp;&nbsp; ${vTick('disagree')} I disagree</div>
       ${c.emp_view_text ? `<div class="sc-text"><span class="muted">Comments:</span> ${esc(c.emp_view_text)}</div>` : ''}${hrReply}<div class="sig-row">${stamp(c.emp_signed_by, c.emp_signed_at)}${takeBack('employee')}</div></div>`
@@ -4297,11 +4351,11 @@ async function cardNotes(el, s, p) {
       <fieldset class="sc-rec"><legend class="muted">Having read A to D and HR's part:</legend><label><input type="radio" name="view" value="agree"${c.emp_view === 'agree' ? ' checked' : ''}> I agree with the rating</label><label><input type="radio" name="view" value="disagree"${c.emp_view === 'disagree' ? ' checked' : ''}> I disagree (give reasons below; ${appealWords})</label></fieldset>
       ${ta('view_text', 'Comments', 'Optional if you agree. If you disagree, say what you disagree with and why — HR is told.', c.emp_view_text)}
       <div class="row">${canSignNow ? '<button class="accent" data-sign="1">Save &amp; sign my scorecard</button>' : signHint}<button class="ghost">Save</button>${c.emp_view_at ? `<span class="muted">Last saved ${esc(when(c.emp_view_at))}</span>` : ''}</div>
-      <p class="muted sig-note">Signing stamps your name and the date on the Employee line. If you agree, the scorecard is then final; if you disagree, HR follows it up first.</p></fieldset></form>`;
-  const steps = `the line manager writes <b>B and C</b> and submits them → ${hodWho} writes <b>D</b> and submits it → <b>HR</b> fills in its calibration and signs → the employee answers <b>E</b> and signs (the employee's self-reflection <b>A</b> is asked for, but nobody waits for it)`;
+      <p class="muted sig-note">Signing stamps your name and the date on the Employee line. If you agree, Internal Audit then checks the evidence and signs last, and the scorecard is final; if you disagree, HR follows it up first.</p></fieldset></form>`;
+  const steps = `the line manager writes <b>B and C</b> and submits them → ${hodWho} writes <b>D</b> and submits it → <b>HR</b> fills in its calibration and signs → the employee answers <b>E</b> and signs → <b>Internal Audit</b> verifies the evidence and signs last (the employee's self-reflection <b>A</b> is asked for, but nobody waits for it)`;
   el.innerHTML = `<h3 class="sc-ch">Employee &amp; managerial review comments</h3>
     ${shut ? lockBox : need && !p.comments.done ? `<div class="hint noprint">This scorecard becomes <b>final</b> once every figure is in and, in this order: ${steps}.${unsignedBy(p.comments).length ? ` Still to sign: <b>${esc(unsignedBy(p.comments).join(', '))}</b>.` : ''}</div>` : ''}
-    ${selfForm || mgrForm || hodForm || hrForm ? `<div class="noprint">${selfForm || showA}${mgrForm || showBC}${hodForm || showD}${hrForm || showHR}${respForm || showE}</div><div class="print-only">${printed}</div>` : printed}${escForm}`;
+    ${selfForm || mgrForm || hodForm || hrForm || iaForm ? `<div class="noprint">${selfForm || showA}${mgrForm || showBC}${hodForm || showD}${hrForm || showHR}${respForm || showE}${iaForm || showIA}</div><div class="print-only">${printed}</div>` : printed}${escForm}`;
   const send = (form, part) => form.onsubmit = async e => {
     e.preventDefault();
     const b = Object.fromEntries(new FormData(form)); b.part = part;
@@ -4344,6 +4398,14 @@ async function cardNotes(el, s, p) {
       catch (err) { btn.disabled = false; fail(err); }
     };
   }
+  if ($('[data-iaback]')) $('[data-iaback]').onclick = async e => { e.target.disabled = true;
+    try { await api(`/api/verify/${s.period.id}/${p.id}`, { method: 'PUT', body: { status: 'none', note: c.ia_note || '' } }); toast('Internal Audit signature taken back'); const y = window.scrollY; await route(); window.scrollTo(0, y); }
+    catch (err) { e.target.disabled = false; fail(err); } };
+  if ($('#scIa') && $('#scIa').tagName === 'FORM') $('#scIa').onsubmit = async e => {
+    e.preventDefault(); const f = e.target, btn = f.querySelector('button'); btn.disabled = true;
+    try { await api(`/api/verify/${s.period.id}/${p.id}`, { method: 'PUT', body: { status: f.elements.status.value, note: f.elements.note.value } });
+      toast(f.elements.status.value === 'none' ? 'Saved' : 'Signed by Internal Audit — the scorecard is final'); const y = window.scrollY; await route(); window.scrollTo(0, y); }
+    catch (err) { btn.disabled = false; fail(err); } };
   if ($('#scEsc')) $('#scEsc').onsubmit = async e => {
     e.preventDefault(); const b = Object.fromEntries(new FormData(e.target)), btn = e.target.querySelector('button');
     if (b.outcome === 'back' && !await ask(`Send ${p.name}'s scorecard back to the line manager?\n\nEvery signature is taken back. The line manager changes B and C (or the figures) and signs again, then the HOD, HR, and ${p.name.split(' ')[0]} answers E again.`, { ok: 'Send it back', cancel: 'Not yet' })) return;
@@ -4354,7 +4416,7 @@ async function cardNotes(el, s, p) {
   const hrBtn = !hrSigns || !open ? '' : c.hr_signed_at ? (c.emp_signed_at ? '' : '<button type="button" class="ghost small noprint" data-unsign="hr">Take HR\'s signature back</button>')
     : c.hod_signed_at ? '<button type="button" class="small noprint" data-signhr>Fill in HR\'s part &amp; sign ↑</button>' : '<span class="muted noprint">HR signs after the line manager and the HOD</span>';
   // in the order they sign: line manager, HOD, HR, employee
-  if ($('#scSign')) $('#scSign').innerHTML = line('1. Line manager', c.mgr_signed_by, c.mgr_signed_at) + line('2. HOD', c.hod_signed_by, c.hod_signed_at) + line('3. HR', c.hr_signed_by, c.hr_signed_at, hrBtn) + line('4. Employee', c.emp_signed_by, c.emp_signed_at);
+  if ($('#scSign')) $('#scSign').innerHTML = line('1. Line manager', c.mgr_signed_by, c.mgr_signed_at) + line('2. HOD', c.hod_signed_by, c.hod_signed_at) + line('3. HR', c.hr_signed_by, c.hr_signed_at, hrBtn) + line('4. Employee', c.emp_signed_by, c.emp_signed_at) + (p.comments && p.comments.iaNeeded ? line('5. Internal Audit', c.ia_by, iaSigned ? c.ia_at : null) : '');
   const again = async () => { const y = window.scrollY; await route(); window.scrollTo(0, y); };
   document.querySelectorAll('[data-unsign]').forEach(b => b.onclick = async () => {
     try { await api(`/api/signs/${s.period.id}/${p.id}/${b.dataset.unsign}`, { method: 'DELETE' }); toast('Signature taken back'); await again(); } catch (err) { fail(err); } });
@@ -4366,10 +4428,13 @@ async function cardNotes(el, s, p) {
     const hint = (cls, html) => `<div class="hint${cls ? ` ${cls}` : ''} sc-call">${html}</div>`;
     call.innerHTML = shut && ruleLock ? hint('warn', `🔒 <b>This scorecard is locked</b> — the role's JD ${esc(ruleLock.replace(/^it /, ''))}. See below.`)
       : shut ? hint('warn', `🔒 <b>This scorecard can't be filled in yet</b> — the source of target is not uploaded for ${gap.length === 1 ? `KPI ${gap[0].no}` : `KPIs ${gap.map(k => k.no).join(', ')}`}. ${go('scLock', 'See what is missing')}`)
+      : mayVerify && open && iaSigned ? hint('good', `✓ Signed by Internal Audit: ${esc(IA_WORDS[c.ia_status])} — ${esc(c.ia_by || '')}, ${esc(when(c.ia_at))}. The scorecard is final.`)
+      : mayVerify && open && iaReady ? hint('', `🔎 <b>Ready for Internal Audit — the last signature.</b> Check the evidence files against the figures, then tick All KPIs verified or Sample verified and save. ${go('scIa', 'Verify &amp; sign').replace('class="small"', 'class="small ia-act"')}`)
+      : mayVerify && open ? hint('', `⏳ Internal Audit signs last — not ready yet (${esc(waitWhy(p.comments) || 'earlier signatures missing')}). You can look at the evidence and save a note meanwhile. ${go('scIa', 'Open it').replace('class="small"', 'class="small ia-act"')}`)
       : escForm ? hint('warn', `⚠ <b>Escalated to HR:</b> ${esc(p.name)} signed but does not agree with the rating. Follow it up and write HR's reply. ${go('scEsc', 'Follow it up')}`)
       : hrSigns && open && c.hod_signed_at && !c.hr_signed_at ? hint('', `✍ <b>As HR, fill in the calibration &amp; governance verification</b> — any critical breach, the verification status, the calibrated level and final score, and the mandated HR action — then sign. ${go('scHr', 'Fill it in')}`)
       : canSelf && !c.emp_signed_at && c.hr_signed_at ? hint('', `✍ <b>Your line manager, ${hodWho} and HR have signed.</b> Read A to D and HR's part, answer E (do you agree with the rating?), then sign your scorecard.${c.self_text ? '' : ' You can still add your self-reflection (A) first.'} ${go('scResp', 'Read and sign')}`)
-      : canSelf && c.emp_signed_at ? hint('good', `✓ You have signed your ${esc(s.period.label)} scorecard.`)
+      : canSelf && c.emp_signed_at ? hint('good', `✓ You have signed your ${esc(s.period.label)} scorecard.${p.comments && p.comments.iaNeeded && !p.comments.verified ? ' Internal Audit checks the evidence and signs last; then it is final.' : ''}`)
       : canSelf && !c.self_text ? hint('', `✍ <b>Write your self-reflection (A) for ${esc(s.period.label)}</b> — your main achievements, the challenges you met, and any tools or support you need. Your line manager, the HOD and HR read it; they carry on without it, so write it as soon as you can. ${go('scSelf', 'Write it now')}`)
       : canSelf && !c.mgr_signed_at ? hint('good', `✓ Your self-reflection (A) for ${esc(s.period.label)} is saved. Your line manager writes B and C next. ${go('scSelf', 'Open it')}`)
       : canSelf ? hint('', `⏳ Your scorecard is with ${!c.hod_signed_at ? hodWho : 'HR'}. You answer E and sign last — you will get an email.`)
@@ -4752,6 +4817,7 @@ const CAN_TABLE = [
   ['Send their own figures and evidence (counted once approved)', 'If linked to a staff record', 'If linked to a staff record', 'If linked to a staff record', '✓', '✓'],
   ['Approve, change or send back figures people sent', 'Everyone', 'Everyone', '—', 'Everyone below them', '—'],
   ['See everyone\'s progress: figures, comments, signatures (Scorecard filling, HR signatures)', '✓', '✓', '✓', 'People below them (Progress tab)', '—'],
+  ['Verify the evidence and sign scorecards last: All KPIs or Sample verified (Internal Audit)', '—', '—', '✓ (not their own)', '—', '—'],
   ['Read JDs, add and change KPIs, agree calculations', '✓', '✓', '—', '—', '—'],
   ['Upload, replace or change JDs (wording, KPIs, targets)', '✓', '✓', '—', '— (see their team\'s JDs only)', '—'],
   ['Reply to someone who does not agree with their JD', '✓', '✓', '—', '—', '—'],
@@ -4880,7 +4946,7 @@ async function usersPage(tab) {
   const uKey = u => [u.name, u.username, u.signInEmail, u.roleLabel, u.person && bossLabel(u.person), u.person?.staff_no].filter(Boolean).join(' ').toLowerCase();
   const row = u => editingUser === u.id ? `<tr class="editing" data-uq="*"><td colspan="5">${form(u)}</td></tr>` : `<tr data-uq="${esc(uKey(u))}"${u.active ? '' : ' class="off"'}>
       <td><b>${esc(u.name)}</b>${u.id === ME.id ? ' <span class="you">You</span>' : ''}<div class="muted">${esc(u.username)}</div><div class="muted">${how(u)}</div></td>
-      <td>${roleBadge(u.role, u.roleLabel.replace(' (view only)', ''))}${u.role === 'management' ? ' <span class="muted">view only</span>' : ''}${u.person ? `<div class="muted">${esc(bossLabel(u.person))}</div>` : ['manager', 'employee'].includes(u.role) ? '<div class="muted warn-text">⚠ Not linked to a person yet</div>' : ''}
+      <td>${roleBadge(u.role, u.roleLabel.replace(' (view only)', ''))}${u.role === 'management' ? ' <span class="muted">views; signs Internal Audit</span>' : ''}${u.person ? `<div class="muted">${esc(bossLabel(u.person))}</div>` : ['manager', 'employee'].includes(u.role) ? '<div class="muted warn-text">⚠ Not linked to a person yet</div>' : ''}
         ${u.role === 'manager' ? `<div class="muted">${plural(u.teamSize, 'person', 'people')} below them${u.depts.length ? ` · sets up KPIs for ${esc(u.depts.join(', '))}` : ''}</div>` : ''}</td>
       <td>${state(u)}</td><td class="muted">${u.lastLogin ? ago(u.lastLogin) : 'never'}</td>
       <td class="num">${u.role === 'admin' && !can.admin() ? '<span class="muted">Only an administrator can change this account</span>' : `<div class="actions">
@@ -4907,7 +4973,7 @@ async function usersPage(tab) {
       </div>
     </section>` : ''}
     ${tab === 'roles' ? `<div class="section-head"><h2>What each role can do</h2><span class="muted">Checked on the server for every request, not just hidden on screen.</span></div>
-    <div class="wrap"><table class="cantable"><tr><th>Can…</th>${Object.entries(r.roles).map(([k, v]) => `<th>${roleBadge(k, v.replace(' (view only)', ''))}${k === 'management' ? '<div class="th-sub">view only</div>' : ''}</th>`).join('')}</tr>
+    <div class="wrap"><table class="cantable"><tr><th>Can…</th>${Object.entries(r.roles).map(([k, v]) => `<th>${roleBadge(k, v.replace(' (view only)', ''))}${k === 'management' ? '<div class="th-sub">views; signs Internal Audit</div>' : ''}</th>`).join('')}</tr>
       ${CAN_TABLE.map(([what, ...cols]) => `<tr><td>${esc(what)}</td>${cols.map(c => `<td>${canCell(c)}</td>`).join('')}</tr>`).join('')}</table></div>` : ''}
     ${tab ? peopleList : `
     ${r.staffAccounts && r.staffAccounts.create ? `<div class="hint">Next: <b>${plural(r.staffAccounts.create, 'person', 'people')}</b> on the staff list ${r.staffAccounts.create === 1 ? 'has' : 'have'} no account yet. <a href="#users/settings">Create their accounts →</a></div>` : ''}
@@ -5052,14 +5118,14 @@ function emailPanel(m) {
         <b>${m.withEmail} of ${m.people}</b> people have a work email${m.withEmail < m.people ? ' (add the rest with an Email column in the staff list, or Edit on People)' : ''}.</div></div>
       <button class="${m.staff ? 'ghost' : ''}" id="emSwitch">${m.staff ? 'Switch off' : 'Switch on'}</button></div>
     <div class="em-row"><div><b>Email notifications</b> <span class="pill ${m.notify ? 'ok' : ''}">${m.notify ? 'On' : 'Off'}</span>
-      <div class="muted">To the work email on People: a line manager when someone sends figures to check; the employee when their figures are approved, changed or sent back, when their scorecard is ready to read and sign, and when it is final (with the score and level). Several at once go out as one email.</div></div>
+      <div class="muted">To the work email on People: a line manager when someone sends figures to check; the employee when their figures are approved, changed or sent back, when their scorecard is ready to read and sign, and when it is final (with the score and level); and a line manager and the HOD when one of their people does not agree with their JD or their rating (for information). Several at once go out as one email.</div></div>
       <button class="${m.notify ? 'ghost' : ''}" id="ntSwitch">${m.notify ? 'Switch off' : 'Switch on'}</button></div>${setup}</section>`;
 }
 
 // management sees every page but cannot change anything: boxes are locked as pages draw (some parts load after the page)
 new MutationObserver(() => {
   if (!document.body.classList.contains('ro')) return;
-  document.querySelectorAll('#view input, #view select, #view textarea, #view button.choice').forEach(el => { if (!el.disabled && !el.closest('.filters') && el.id !== 'mOnly') el.disabled = true; });
+  document.querySelectorAll('#view input, #view select, #view textarea, #view button.choice').forEach(el => { if (!el.disabled && !el.closest('.filters') && !el.closest('#scIa') && el.id !== 'mOnly') el.disabled = true; });
 }).observe($('#view'), { childList: true, subtree: true });
 
 // ---------- Pick-or-type boxes (department, reports to, preview as…) ----------
@@ -5232,7 +5298,7 @@ async function jdGatePage() {
   const doc = s.blocks.map(b => b.rows ? `<div class="wrap"><table>${b.rows.map(r => `<tr>${r.map(c => `<td>${esc(c).replace(/ \/ /g, '<br>')}</td>`).join('')}</tr>`).join('')}</table></div>`
     : `<p>${esc(b.p)}</p>`).join('');
   $('#view').innerHTML = `<div class="jdg">
-    <header class="jdg-top"><span class="jdg-brand"><img src="logo.png" alt="Savanna Fibre"><span><b>Savanna Fibre</b><small>KPI &amp; Performance</small></span></span>
+    <header class="jdg-top"><meta charset="utf-8"><span class="jdg-brand"><img src="logo.png" alt="Savanna Fibre"><span><b>Savanna Fibre</b><small>KPI &amp; Performance</small></span></span>
       <span class="jdg-who"><b>${esc(ME.name)}</b><a class="btn ghost small" href="" data-out>Sign out</a></span></header>
     <section class="jdg-box" aria-labelledby="jdgH">
       <div class="jdg-step">${s.why === 'changed' ? 'Your JD has changed' : s.why === 'reply' ? 'HR has replied' : 'One step before you start'}</div>
@@ -5365,6 +5431,40 @@ const rvSetupBox = s => {
           <td>${d.hod.length ? esc(d.hod.map(h => h.name).join(', ')) : '<span class="muted">None set</span>'}</td></tr>`).join('')}</table></div>
     </div></details>`;
 };
+// Disagreements: everyone who did not agree with their JD or with their rating, all months, open and answered (lib/jdack.js disagreements)
+let dgTab = 'jd';
+async function disagreePage() {
+  const d = await api('/api/disagreements');
+  const JDS = { waiting: ['warn', 'Waiting for HR\'s reply'], replied: ['plain', 'HR replied — they read the JD again at sign-in'], agreed: ['ok', 'Agreed after HR\'s reply'], again: ['plain', 'Disagreed again (see the newer line)'] };
+  const RTS = { waiting: ['warn', 'Waiting for HR\'s reply'], stands: ['ok', 'HR replied — the rating stands'], back: ['warn', 'Sent back to the line manager to change'], 'back-signed': ['ok', 'Sent back, changed and signed again'] };
+  const pill = ([c, t]) => `<span class="pill ${c}">${esc(t)}</span>`;
+  const openJd = d.jd.filter(x => x.state === 'waiting').length, openR = d.rating.filter(x => x.state === 'waiting' || x.state === 'back').length;
+  const who = x => `<b>${esc(x.name)}</b><div class="muted">${esc([x.staff_no, x.role, x.dept].filter(Boolean).join(' · '))}</div>`;
+  const said = (t, by, at) => t ? `<div class="cy-reason">“${esc(t)}”</div>${by || at ? `<div class="muted">${esc([by, at && when(at)].filter(Boolean).join(', '))}</div>` : ''}` : '<span class="muted">—</span>';
+  const jdRows = d.jd.map(x => `<tr><td>${who(x)}</td><td>${esc(when(x.at))}${x.version ? `<div class="muted">JD version ${esc(x.version)}</div>` : ''}</td>
+      <td>${said(x.reason)}</td><td>${said(x.reply, x.replyBy, x.replyAt)}</td><td>${pill(JDS[x.state])}${x.laterAt ? `<div class="muted">${esc(when(x.laterAt))}</div>` : ''}</td></tr>`).join('');
+  const rRows = d.rating.map(x => `<tr><td>${who(x)}</td><td>${esc(x.month)}${x.at ? `<div class="muted">signed ${esc(when(x.at))}</div>` : ''}</td>
+      <td>${said(x.reason)}</td><td>${said(x.reply, x.replyBy, x.replyAt)}</td><td>${pill(RTS[x.state])}</td>
+      <td class="num"><a class="btn small ghost" href="#card/${x.period}/${x.roleId}/${x.employee}">Scorecard →</a></td></tr>`).join('');
+  const tab = (k, label, n, open) => `<button type="button" class="link ftab" role="tab" data-dgtab="${k}" aria-selected="${dgTab === k}">${label} <span class="n ${open ? 'n-warn' : 'n-ok'}">${n}</span></button>`;
+  $('#view').innerHTML = `${pageHead('Disagreements', 'Everyone who did not agree with their JD (when asked to read it at sign-in) or with their rating (E on their scorecard), in every month: their reason, HR\'s reply and where it stands now. Open ones are at the top of each list.')}
+    <div class="metrics small">${statCard(null, openJd, 'JD — waiting for HR', `of ${plural(d.jd.length, 'JD disagreement')}`, !openJd)}
+      ${statCard(null, openR, 'Rating — still open', `of ${plural(d.rating.length, 'rating disagreement')} (waiting for HR, or back with the line manager)`, !openR)}</div>
+    <div class="fig-tabs sc-tabs" role="tablist" aria-label="Disagreements">${tab('jd', 'Did not agree with their JD', d.jd.length, openJd)}${tab('rating', 'Did not agree with their rating', d.rating.length, openR)}</div>
+    ${dgTab === 'jd' ? (d.jd.length ? `<p class="muted tab-note">HR replies on the Dashboard (Follow up); the person is then asked to read their JD again, and agrees or disagrees again.</p>
+        <div class="wrap"><table><thead><tr><th>Person</th><th>When</th><th>Their reason</th><th>HR's reply</th><th>Where it stands</th></tr></thead><tbody>${rowsOpenFirst(jdRows, d.jd, x => x.state === 'waiting')}</tbody></table></div>`
+        : '<p class="tab-none neutral">Nobody has disagreed with their JD.</p>')
+      : (d.rating.length ? `<p class="muted tab-note">HR follows each one up and replies on the scorecard: the rating stands, or it goes back to the line manager to change (every signature is taken back and they all sign again).</p>
+        <div class="wrap"><table><thead><tr><th>Person</th><th>Month</th><th>Their reason</th><th>HR's reply</th><th>Where it stands</th><th></th></tr></thead><tbody>${rowsOpenFirst(rRows, d.rating, x => x.state === 'waiting' || x.state === 'back')}</tbody></table></div>`
+        : '<p class="tab-none neutral">Nobody has disagreed with their rating.</p>')}`;
+  document.querySelectorAll('[data-dgtab]').forEach(b => b.onclick = () => { dgTab = b.dataset.dgtab; disagreePage(); });
+}
+// table rows (one per item, in the items' order) with the open ones moved to the top, the rest after in the same order
+function rowsOpenFirst(html, items, isOpen) {
+  const rows = html.split('</tr>').filter(Boolean).map(r => r + '</tr>');
+  return [...rows.filter((r, i) => isOpen(items[i])), ...rows.filter((r, i) => !isOpen(items[i]))].join('');
+}
+
 async function revisionsPage() {
   const H = can.hr();
   const [d, setup, periods] = await Promise.all([api('/api/revisions'), can.view() ? api('/api/revisions/setup') : null, H ? api('/api/periods') : []]);
@@ -5476,8 +5576,8 @@ function routeIn() {
   const rp = h.match(/^reports(?:\/(\w+))?(?:\/(\d*))?(?:\/(.+))?$/);
   const cy = h.match(/^cycle(?:\/(\w+))?(?:\/(\d*))?(?:\/(.+))?$/);
   // the menu item to light up: a department's figures page belongs to Monthly figures, its sources page to Figure sources
-  const nav = tmo ? 'thismonth' : mg && mg[2] === 'targets' ? 'srcdocs' : fgs || (mg && mg[2] === 'figures') ? 'figures' : sy || mg ? 'data' : cy ? `cy-${['fill', 'sign', 'post'].includes(cy[1]) ? cy[1] : 'pre'}` : td ? 'home' : as || mo || c ? 'scores' : rp ? 'reports'
-    : h === 'depts' || d || m ? 'depts' : pe ? 'people' : u ? 'users' : h === 'help' ? 'help' : h === 'srcdocs' ? 'srcdocs' : h === 'revisions' ? 'revisions' : 'home';
+  const nav = tmo ? 'thismonth' : mg && mg[2] === 'targets' ? 'srcdocs' : fgs || (mg && mg[2] === 'figures') ? 'figures' : sy || mg ? 'data' : cy ? `cy-${['fill', 'sign', 'post', 'audit'].includes(cy[1]) ? cy[1] : 'pre'}` : td ? 'home' : as || mo || c ? 'scores' : rp ? 'reports'
+    : h === 'depts' || d || m ? 'depts' : pe ? 'people' : u ? 'users' : h === 'help' ? 'help' : h === 'srcdocs' ? 'srcdocs' : h === 'revisions' ? 'revisions' : h === 'disagree' ? 'disagree' : 'home';
   document.querySelectorAll('[data-nav]').forEach(a => { a.classList.toggle('on', a.dataset.nav === nav); a.toggleAttribute('aria-current', a.dataset.nav === nav); });
   navOpen(nav);
   // KPI revisions waiting for this person's approval: a count on the menu item (lib/revisions.js)
@@ -5487,7 +5587,7 @@ function routeIn() {
   const p = h === 'mine/figures' ? myFiguresPage() : tp ? pickJdPage() : tj ? teamJds() : th ? teamHome(+th[1] || null) : tm ? (tm[1] === 'scores' ? teamScores(+tm[2] || null, tm[3]) : teamFigures(+tm[2] || null, tm[3], +tm[4] || null)) : mi ? myCard(+mi[1] || null) : mg ? (mg[1] ? (mg[2] === 'scores' ? managerScores(decodeURIComponent(mg[1])) : managerPage(decodeURIComponent(mg[1]), mg[2], +mg[3] || null, +mg[4] || null)) : managerPick()) : m ? rolePage(+m[1])
     : mo ? monthPage(+mo[1] || null, +mo[2] || null) : c ? cardPage(+c[1], +c[2], +c[3]) : dt && dt[1] ? dataMonthPage(+dt[2] || null, +dt[3] || null) : sy ? systemsPage()
     : tmo ? thisMonthPage(+tmo[1] || null) : fgs ? figuresPage(+fgs[1] || null)
-    : as ? allScores(+as[1] || null, as[2] ? decodeURIComponent(as[2]) : '') : cy ? cyclePage(cy[1], +cy[2] || null, cy[3] ? decodeURIComponent(cy[3]) : '') : rp ? reportsPage(rp[1], +rp[2] || null, rp[3] ? decodeURIComponent(rp[3]) : '') : td ? todoPage(td[1], +td[2] || null) : d ? deptPage(decodeURIComponent(d[1])) : h === 'depts' ? deptsPage() : pe ? peoplePage(pe[1]) : u ? usersPage(u[1]) : h === 'help' ? helpPage() : h === 'srcdocs' ? srcDocsPage() : h === 'revisions' ? revisionsPage() : home();
+    : as ? allScores(+as[1] || null, as[2] ? decodeURIComponent(as[2]) : '') : cy ? cyclePage(cy[1], +cy[2] || null, cy[3] ? decodeURIComponent(cy[3]) : '') : rp ? reportsPage(rp[1], +rp[2] || null, rp[3] ? decodeURIComponent(rp[3]) : '') : td ? todoPage(td[1], +td[2] || null) : d ? deptPage(decodeURIComponent(d[1])) : h === 'depts' ? deptsPage() : pe ? peoplePage(pe[1]) : u ? usersPage(u[1]) : h === 'help' ? helpPage() : h === 'srcdocs' ? srcDocsPage() : h === 'revisions' ? revisionsPage() : h === 'disagree' ? disagreePage() : home();
   // a page that takes a moment: the old one dims and a bar runs along the top, so the click is seen straight away
   const slow = setTimeout(() => document.body.classList.add('loading'), 150), mine = ++routeNo;
   // opened from a link to one KPI (Targets page): scroll to its card once the role panels have drawn
