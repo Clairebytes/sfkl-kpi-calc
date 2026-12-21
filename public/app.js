@@ -4673,7 +4673,7 @@ function codePage({ ticket, sentTo, second }) {
   document.body.className = 'auth';
   $('#view').innerHTML = authLayout('Check your email',
     second ? `Your password is right. We emailed a 6-digit code to <b>${esc(sentTo)}</b>. Type it below — it works for 10 minutes.`
-      : `If <b>${esc(sentTo)}</b> is on SFKL's staff list, a 6-digit code is on its way. Type it below — it works for 10 minutes.`,
+      : `We emailed a 6-digit code to <b>${esc(sentTo)}</b>. Type it below — it works for 10 minutes.`,
     `<form id="otpF" class="auth-form" novalidate>${authField('6-digit code', 'code', 'text', 'inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="otp-in" autofocus', 'Not there after a minute? Check the Junk or Spam folder.')}
       ${formErr}<button class="auth-go">Sign in</button>
       <div class="auth-links"><button type="button" class="linkish" id="otpAgain" disabled>Send a new code</button><button type="button" class="linkish" id="otpBack">Start again</button></div></form>`);
